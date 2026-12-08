@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, Verify Proofs & Plugin Hygiene (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure origin/main ref exists for merge-base checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git rev-parse --verify --quiet 'origin/main^{commit}'; then
+            git fetch --no-tags origin main:refs/remotes/origin/main
+          fi
+
+      - name: Verify shell launcher and plugin metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n scripts/hard-to-vary.sh
+          shellcheck scripts/hard-to-vary.sh
+          jq empty plugin.json .no-comments.json comment-ratchet.json
+          test ! -e AGENTS.md
+          test -f skills/verify-explanation/SKILL.md
+          test -f rules/AGENTS.md
+          test -f assets/logo.svg
+
+      - name: Install Lean from lean-toolchain with SHA-256 verification
+        if: ${{ hashFiles('lakefile.toml') != '' }}
+        uses: ./.github/actions/install-lean
+
+      - name: Build HardToVaryCore, run Regula lint, and build HardToVaryCLI
+        if: ${{ hashFiles('lakefile.toml') != '' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake build --wfail
+          env -u REGULA_FULL lake lint
+          lake build --wfail HardToVaryCLI
+          lake build --wfail hard-to-vary
+
+      - name: Build and verify isolated specification sub-package
+        if: ${{ hashFiles('specification/lakefile.toml') != '' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd specification
+          lake build --wfail
+          env -u REGULA_FULL lake lint
+          lake build --wfail spec-check
+          lake exe spec-check

@@ -1,0 +1,20 @@
+{
+  "workspaces": [
+    {
+      "dir": ".",
+      "srcDir": ".",
+      "lakeArgs": [],
+      "toolPrefixes": [],
+      "excludePrefixes": ["specification/"]
+    },
+    {
+      "dir": "specification",
+      "srcDir": ".",
+      "lakeArgs": [],
+      "toolPrefixes": ["tools/"],
+      "excludePrefixes": []
+    }
+  ],
+  "exclude": [],
+  "ratchet": "comment-ratchet.json"
+}

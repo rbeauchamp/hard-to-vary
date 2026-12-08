@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "hard-to-vary",
+  "displayName": "Hard to Vary",
+  "version": "0.1.0",
+  "description": "Lean-first formal explanation and falsification framework enforcing Deutsch's hard-to-vary standard (Consistency, Adequacy, Minimality, Local Rigidity, Non-Trivial Reach) on mission-critical explanations.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Verify a mission-critical explanation using the Hard-to-Vary 5-obligation protocol",
+    "Run a Mode-B hybrid forensic pathology audit with held-out O_novel checks and Halpern-Pearl minimality",
+    "Validate an explanation report with hard-to-vary check and audit its Trusted Computing Base"
+  ],
+  "author": {
+    "name": "Richard Beauchamp",
+    "url": "https://github.com/rbeauchamp"
+  },
+  "homepage": "https://github.com/rbeauchamp/hard-to-vary",
+  "repository": "https://github.com/rbeauchamp/hard-to-vary",
+  "license": "MIT",
+  "keywords": [
+    "formal-verification",
+    "lean4",
+    "scientific-method",
+    "falsification",
+    "explanation",
+    "hard-to-vary"
+  ]
+}

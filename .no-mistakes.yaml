@@ -1,0 +1,44 @@
+# Validation configuration for rbeauchamp/hard-to-vary.
+# Bootstrap phase: validates AGY plugin structure and shell launcher; expanded to the full
+# Lean 4 + Regula + lean-intent spec-check + lean-no-comments gate when v0.1.0 core lands.
+
+commands:
+  verify: |
+    set -eu
+    sh -n scripts/hard-to-vary.sh
+    if command -v shellcheck >/dev/null 2>&1; then
+      shellcheck scripts/hard-to-vary.sh
+    fi
+    if command -v agy >/dev/null 2>&1; then
+      agy plugin validate --strict .
+    fi
+    if [ -f lakefile.toml ]; then
+      lake build --wfail
+      env -u REGULA_FULL lake lint
+      lake build --wfail HardToVaryCLI
+      lake build --wfail hard-to-vary
+    fi
+    if [ -f specification/lakefile.toml ]; then
+      (
+        cd specification
+        lake build --wfail
+        env -u REGULA_FULL lake lint
+        lake build --wfail spec-check
+        lake exe spec-check
+      )
+    fi
+
+lint:
+  covered_by_test: true
+
+verify:
+  tests_as_evidence:
+    policy: forbid
+    list_command: |
+      set -eu
+      find . -maxdepth 3 \( -name '*Test*.lean' -o -name 'test_*.py' -o -name '*_test.py' -o -name 'tests' \) \
+        -not -path './.git/*' -not -path './.lake/*' -not -path './specification/.lake/*'
+
+pr:
+  template: .github/pull_request_template.md
+  appendix: minimal

@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a defect in the Lean 4 library, validator CLI, specification, or Antigravity plugin
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! For security or soundness bypasses covered by `SECURITY.md`, please use [private vulnerability reporting](https://github.com/rbeauchamp/hard-to-vary/security/advisories/new) instead of a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear plain-English summary of the defect and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Exact command, input report, or Lean module that triggers the issue.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit and OS
+      placeholder: "v0.1.0, Lean v4.36.0, macOS arm64 / Ubuntu 24.04"
+    validations:
+      required: true
