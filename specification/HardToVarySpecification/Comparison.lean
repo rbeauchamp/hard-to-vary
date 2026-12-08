@@ -25,7 +25,7 @@ def fiveKeyHeaderInput : String :=
 
 def fiveKeyHeader : Header where
   status := .verified
-  mode := .deductive
+  mode := .formalProof
   executed := true
   tooling := "Lean"
   obligationsDischarged := 5
@@ -141,7 +141,8 @@ theorem fiveKeyHeaderInput_blind_valid :
        by unfold ParseHeaderIntent.validToolingValue; decide,
        by decide⟩,
       ⟨"5/5", by unfold ParseHeaderIntent.hasEntry; rw [hpe]; decide, rfl⟩,
-      ⟨"0/3", by unfold ParseHeaderIntent.hasEntry; rw [hpe]; decide, rfl⟩⟩
+      ⟨"0/3", by unfold ParseHeaderIntent.hasEntry; rw [hpe]; decide, rfl⟩,
+      rfl⟩
     · intro line hmem
       rw [hnb] at hmem
       simp only [b, List.mem_cons, List.not_mem_nil, or_false] at hmem
@@ -231,13 +232,13 @@ def blindParseHeaderBody (body : List String) : Except HeaderError Header :=
                               match getVal "MODE" with
                               | none =>
                                 .ok ({ status := st
-                                       mode := .deductive
+                                       mode := .formalProof
                                        executed := ex
                                        tooling := tv
                                        obligationsDischarged := ob
                                        repairRoundsUsed := rep } : Header)
                               | some mv =>
-                                match ParseHeaderIntent.parseModeWithTokens "DEDUCTIVE" "HYBRID_PATHOLOGY" mv with
+                                match ParseHeaderIntent.parseModeWithTokens "FORMAL_PROOF" "EMPIRICAL" mv with
                                 | none => .error (.invalidMode mv)
                                 | some md =>
                                   .ok ({ status := st
@@ -372,13 +373,13 @@ theorem blindParseHeaderBody_of_validBase {body : List String} {h : Header}
     (hv : ParseHeaderIntent.validBaseEntries body h) :
     blindParseHeaderBody body =
       match ((ParseHeaderIntent.parsedEntries body).find? (fun kv => kv.1 == "MODE")).map Prod.snd with
-      | none => .ok { h with mode := .deductive }
+      | none => .ok { h with mode := .formalProof }
       | some mv =>
-        match ParseHeaderIntent.parseModeWithTokens "DEDUCTIVE" "HYBRID_PATHOLOGY" mv with
+        match ParseHeaderIntent.parseModeWithTokens "FORMAL_PROOF" "EMPIRICAL" mv with
         | none => .error (.invalidMode mv)
         | some md => .ok { h with mode := md } := by
   rcases hv with ⟨hwf, hknown, hle1, hreq1, ⟨sv, hsMem, hps⟩, ⟨ev, heMem, hpe⟩,
-    ⟨htMem, htNe, hunex⟩, ⟨ov, hoMem, hpo⟩, ⟨rv, hrMem, hpr⟩⟩
+    ⟨htMem, htNe, hunex⟩, ⟨ov, hoMem, hpo⟩, ⟨rv, hrMem, hpr⟩, hesNone⟩
   let entries := ParseHeaderIntent.parsedEntries body
   have hnbNone : (ParseHeaderIntent.nonBlankLines body).find?
       (fun line => (ParseHeaderIntent.splitKeyValue line).isNone) = none := by
@@ -442,11 +443,15 @@ theorem blindParseHeaderBody_of_validBase {body : List String} {h : Header}
   dsimp only
   simp only [entries, hgetS, hps, hgetE, hpe, hgetT, htEmpty, hunexBool, hgetO, hpo, hgetR, hpr,
     Bool.false_eq_true, ↓reduceIte]
+  cases h
+  simp only at hesNone
+  subst hesNone
+  rfl
 
 theorem blindParseHeaderBody_ok_implies {body : List String} {h : Header}
     (hok : blindParseHeaderBody body = .ok h) :
     ParseHeaderIntent.validBaseEntries body h ∧
-    (¬ ParseHeaderIntent.hasKey (ParseHeaderIntent.parsedEntries body) "MODE" → h.mode = .deductive) := by
+    (¬ ParseHeaderIntent.hasKey (ParseHeaderIntent.parsedEntries body) "MODE" → h.mode = .formalProof) := by
   unfold blindParseHeaderBody at hok
   dsimp only at hok
   cases hnb : (ParseHeaderIntent.nonBlankLines body).find?
@@ -576,10 +581,10 @@ theorem blindParseHeaderBody_ok_implies {body : List String} {h : Header}
                                     ⟨ev, findMem _ _ he, hpe⟩,
                                     ⟨findMem _ _ ht, htvNe, hunex⟩,
                                     ⟨ov, findMem _ _ ho, hpo⟩,
-                                    ⟨rv, findMem _ _ hr, hpr⟩⟩, fun _ => rfl⟩
+                                    ⟨rv, findMem _ _ hr, hpr⟩, rfl⟩, fun _ => rfl⟩
                                 | some mv =>
                                   simp only [entries, hm] at hok
-                                  cases hpm : ParseHeaderIntent.parseModeWithTokens "DEDUCTIVE" "HYBRID_PATHOLOGY" mv with
+                                  cases hpm : ParseHeaderIntent.parseModeWithTokens "FORMAL_PROOF" "EMPIRICAL" mv with
                                   | none => simp [hpm] at hok
                                   | some md =>
                                     simp only [hpm, Except.ok.injEq] at hok
@@ -589,7 +594,7 @@ theorem blindParseHeaderBody_ok_implies {body : List String} {h : Header}
                                       ⟨ev, findMem _ _ he, hpe⟩,
                                       ⟨findMem _ _ ht, htvNe, hunex⟩,
                                       ⟨ov, findMem _ _ ho, hpo⟩,
-                                      ⟨rv, findMem _ _ hr, hpr⟩⟩, fun hnoMode => ?_⟩
+                                      ⟨rv, findMem _ _ hr, hpr⟩, rfl⟩, fun hnoMode => ?_⟩
                                     exact absurd ⟨mv, findMem _ _ hm⟩ hnoMode
 
 theorem blindParseHeaderBody_error_witness {s : String} {body : List String} {err : HeaderError}
@@ -603,12 +608,13 @@ theorem blindParseHeaderBody_error_witness {s : String} {body : List String} {er
     | .duplicateKey key => ParseHeaderIntent.duplicateKeyWitness s key
     | .missingKey key => ParseHeaderIntent.missingKeyWitness s key
     | .invalidStatus val => ParseHeaderIntent.invalidStatusWitness s val
-    | .invalidMode val => ParseHeaderIntent.invalidModeWitness "DEDUCTIVE" "HYBRID_PATHOLOGY" s val
+    | .invalidMode val => ParseHeaderIntent.invalidModeWitness "FORMAL_PROOF" "EMPIRICAL" s val
     | .invalidExecuted val => ParseHeaderIntent.invalidExecutedWitness s val
     | .invalidTooling val => ParseHeaderIntent.invalidToolingWitness s val
     | .unexecutedNonNoneTooling val => ParseHeaderIntent.unexecutedNonNoneToolingWitness s val
     | .invalidObligationsDischarged val => ParseHeaderIntent.invalidObligationsWitness s val
-    | .invalidRepairRoundsUsed val => ParseHeaderIntent.invalidRepairRoundsWitness s val := by
+    | .invalidRepairRoundsUsed val => ParseHeaderIntent.invalidRepairRoundsWitness s val
+    | .invalidEarlyStop _ => False := by
   have hpfx := extractHeaderBodyPrefix_of_closed hclosed
   let entries := ParseHeaderIntent.parsedEntries body
   have findMem : ∀ (k v : String),
@@ -770,13 +776,13 @@ theorem blindParseHeaderBody_error_witness {s : String} {body : List String} {er
                                 | none => simp [entries, hm] at herr
                                 | some mv =>
                                   simp only [entries, hm] at herr
-                                  cases hpm : ParseHeaderIntent.parseModeWithTokens "DEDUCTIVE" "HYBRID_PATHOLOGY" mv with
+                                  cases hpm : ParseHeaderIntent.parseModeWithTokens "FORMAL_PROOF" "EMPIRICAL" mv with
                                   | none =>
                                     rw [hpm] at herr
                                     cases herr
-                                    have hne1 : mv ≠ "DEDUCTIVE" := by
+                                    have hne1 : mv ≠ "FORMAL_PROOF" := by
                                       intro heq; subst heq; simp [ParseHeaderIntent.parseModeWithTokens] at hpm
-                                    have hne2 : mv ≠ "HYBRID_PATHOLOGY" := by
+                                    have hne2 : mv ≠ "EMPIRICAL" := by
                                       intro heq; subst heq; simp [ParseHeaderIntent.parseModeWithTokens] at hpm
                                     exact ⟨body, hpfx, findMem _ _ hm, hne1, hne2⟩
                                   | some md =>
@@ -878,7 +884,7 @@ theorem blindParseHeaderModel_meets : blindParseHeaderRecord.Meets blindParseHea
     simp only at hmd
     subst hmd
     rfl
-  · refine ⟨"DEDUCTIVE", "HYBRID_PATHOLOGY",
+  · refine ⟨"FORMAL_PROOF", "EMPIRICAL",
       ⟨⟨by decide, by decide, by decide, by decide⟩,
        ⟨by decide, by decide, by decide, by decide⟩, by decide⟩, ?_, ?_, ?_⟩
     · rintro s h ⟨body, val, hcl, hvb, hmem, hpm⟩
@@ -894,7 +900,7 @@ theorem blindParseHeaderModel_meets : blindParseHeaderRecord.Meets blindParseHea
       have hle := hvb.2.2.1 "MODE" (by decide)
       have hget : ((ParseHeaderIntent.parsedEntries body).find? (fun kv => kv.1 == "MODE")).map Prod.snd =
           some val := find_key_eq_some_of_unique hle hmem
-      have hpm : ParseHeaderIntent.parseModeWithTokens "DEDUCTIVE" "HYBRID_PATHOLOGY" val = none := by
+      have hpm : ParseHeaderIntent.parseModeWithTokens "FORMAL_PROOF" "EMPIRICAL" val = none := by
         simp [ParseHeaderIntent.parseModeWithTokens, beq_eq_false_iff_ne.mpr hne1,
           beq_eq_false_iff_ne.mpr hne2]
       rw [hget]
@@ -3249,6 +3255,8 @@ theorem blindParseSectionsModel_meets :
       exact ⟨"## Falsification Protocol", blind_canonical_recognizesHeading "Falsification Protocol" .falsificationProtocol rfl⟩
     | failClosedDiagnosis =>
       exact ⟨"## Fail-Closed Diagnosis", blind_canonical_recognizesHeading "Fail-Closed Diagnosis" .failClosedDiagnosis rfl⟩
+    | iterationLog =>
+      exact ⟨"## Iteration Log", blind_canonical_recognizesHeading "Iteration Log" .iterationLog rfl⟩
   · intro entries hvalid
     obtain ⟨_, hfs, hchunks⟩ := blind_renderSections_valid entries hvalid
     refine ⟨⟨entries.map fun e => Section.mk e.2.1 e.2.2,
@@ -3494,55 +3502,57 @@ theorem parseSections_blind_separates :
 
 
 
-def deductivePartialNoObligSectionsReport : Report where
+def formalProofPartialNoObligSectionsReport : Report where
   header :=
     { status := .partial_
-      mode := .deductive
+      mode := .formalProof
       executed := true
       tooling := "Lean 4.36.0"
       obligationsDischarged := 2
-      repairRoundsUsed := 1 }
+      repairRoundsUsed := 3 }
   sections :=
     [ ⟨.framework, "ok"⟩
     , ⟨.executionEvidence, "ok"⟩
     , ⟨.trustedComputingBase, "ok"⟩
     , ⟨.globalLimits, "ok"⟩
     , ⟨.falsificationProtocol, "ok"⟩
-    , ⟨.failClosedDiagnosis, "ok"⟩ ]
+    , ⟨.failClosedDiagnosis, "ok"⟩
+    , ⟨.iterationLog, "ok"⟩ ]
 
-theorem deductivePartialNoObligSectionsReport_valid :
-    ValidReport deductivePartialNoObligSectionsReport := by
-  refine ⟨by decide, by decide, ?_, by decide, (fun h => by cases h), by decide, by decide, ?_, ?_⟩
+theorem formalProofPartialNoObligSectionsReport_valid :
+    ValidReport formalProofPartialNoObligSectionsReport := by
+  refine ⟨by decide, by decide, ?_, by decide, (fun h => by cases h), by decide,
+    (fun h => by cases h), (fun _ => Or.inl rfl), by decide, ?_, ?_⟩
   · refine ⟨by decide, fun c hc => ?_, by decide, by decide⟩
-    simp only [deductivePartialNoObligSectionsReport, String.reduceToList, List.mem_cons,
+    simp only [formalProofPartialNoObligSectionsReport, String.reduceToList, List.mem_cons,
       List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   · intro s hs
-    simp only [deductivePartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [formalProofPartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       exact ⟨'o', by decide, by decide⟩
   · intro k hk
-    cases k <;> simp [deductivePartialNoObligSectionsReport, RequiredSection] at hk ⊢
+    cases k <;> simp [formalProofPartialNoObligSectionsReport, RequiredSection] at hk ⊢
 
 theorem validateReport_separates_blind :
     validateReportRecord.Meets validateReportModel ∧
       ¬ blindValidateReportRecord.Meets validateReportModel := by
   refine ⟨validateReportModel_meets, fun hblind => ?_⟩
-  have hok : validateReportModel deductivePartialNoObligSectionsReport = .ok () :=
-    validateReport_healthy_owed validateReportModel deductivePartialNoObligSectionsReport
+  have hok : validateReportModel formalProofPartialNoObligSectionsReport = .ok () :=
+    validateReport_healthy_owed validateReportModel formalProofPartialNoObligSectionsReport
       validateReportModel_meets
-      ((validReport_iff_healthy _).mp deductivePartialNoObligSectionsReport_valid)
+      ((validReport_iff_healthy _).mp formalProofPartialNoObligSectionsReport_valid)
   have hprop := hblind.2
     { name := "requires minimality section"
       holds := fun validateReport =>
         ∀ r, ¬ ValidateReportIntent.hasSection r.sections .minimality →
           ValidateReportIntent.isRejected (validateReport r) }
     (by simp [blindValidateReportRecord, ValidateReportIntent.validateReportIntent])
-  have hnoMin : ¬ ValidateReportIntent.hasSection deductivePartialNoObligSectionsReport.sections .minimality := by
+  have hnoMin : ¬ ValidateReportIntent.hasSection formalProofPartialNoObligSectionsReport.sections .minimality := by
     rintro ⟨s, hs, hk⟩
-    simp only [deductivePartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;> cases hk
-  obtain ⟨err, herr⟩ := hprop deductivePartialNoObligSectionsReport hnoMin
+    simp only [formalProofPartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hk
+  obtain ⟨err, herr⟩ := hprop formalProofPartialNoObligSectionsReport hnoMin
   rw [hok] at herr
   cases herr
 
@@ -3619,6 +3629,8 @@ theorem blindValidateReportModel_meets :
       | nonVerifiedFullObligations st =>
         rcases herr with ⟨rfl, hne, hfive⟩
         exact hne (hverIff.mpr hfive)
+      | earlyStopOnVerified => cases herr
+      | prematureFormalProofExit => cases herr
       | duplicateSection k => exact hnodup k herr
       | emptySectionBody k => exact hnonemp k herr
       | missingRequiredSection k => exact herr.2 (hreq k herr.1)
@@ -3628,14 +3640,14 @@ theorem validateReport_blind_separates :
     blindValidateReportRecord.Meets blindValidateReportModel ∧
       ¬ validateReportRecord.Meets blindValidateReportModel := by
   refine ⟨blindValidateReportModel_meets, fun hmine => ?_⟩
-  have hok : blindValidateReportModel deductivePartialNoObligSectionsReport = .ok () :=
-    validateReport_healthy_owed blindValidateReportModel deductivePartialNoObligSectionsReport
-      hmine ((validReport_iff_healthy _).mp deductivePartialNoObligSectionsReport_valid)
-  have hnoMin : ¬ ValidateReportIntent.hasSection deductivePartialNoObligSectionsReport.sections .minimality := by
+  have hok : blindValidateReportModel formalProofPartialNoObligSectionsReport = .ok () :=
+    validateReport_healthy_owed blindValidateReportModel formalProofPartialNoObligSectionsReport
+      hmine ((validReport_iff_healthy _).mp formalProofPartialNoObligSectionsReport_valid)
+  have hnoMin : ¬ ValidateReportIntent.hasSection formalProofPartialNoObligSectionsReport.sections .minimality := by
     rintro ⟨s, hs, hk⟩
-    simp only [deductivePartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;> cases hk
-  have herr : ∃ err, ValidateReportIntent.errorWitnessesFault deductivePartialNoObligSectionsReport err :=
+    simp only [formalProofPartialNoObligSectionsReport, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hk
+  have herr : ∃ err, ValidateReportIntent.errorWitnessesFault formalProofPartialNoObligSectionsReport err :=
     ⟨.missingRequiredSection .minimality, ⟨trivial, hnoMin⟩⟩
   simp [blindValidateReportModel, herr] at hok
 

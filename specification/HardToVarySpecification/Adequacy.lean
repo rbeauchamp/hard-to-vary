@@ -416,9 +416,9 @@ theorem splitKeyValue_eq_some_line {line k v : String} (h : splitKeyValue line =
 theorem validHeader_unique {input : String} {h1 h2 : Header}
     (hv1 : ValidHeader input h1) (hv2 : ValidHeader input h2) : h1 = h2 := by
   rcases hv1 with ⟨b1, t1, kvs1, s1, m1, e1, o1, r1, hl1, hnf1, hmap1, _, hnd1, _,
-    hs1, hps1, hm1, hpm1, he1, hpe1, ht1, _, _, ho1, hpo1, hr1, hpr1⟩
+    hs1, hps1, hm1, hpm1, he1, hpe1, ht1, _, _, ho1, hpo1, hr1, hpr1, hes1⟩
   rcases hv2 with ⟨b2, t2, kvs2, s2, m2, e2, o2, r2, hl2, hnf2, hmap2, _, _, _,
-    hs2, hps2, hm2, hpm2, he2, hpe2, ht2, _, _, ho2, hpo2, hr2, hpr2⟩
+    hs2, hps2, hm2, hpm2, he2, hpe2, ht2, _, _, ho2, hpo2, hr2, hpr2, hes2⟩
   rw [hl1] at hl2
   have hl2' : b1 ++ "```" :: t1 = b2 ++ "```" :: t2 := (List.cons.inj hl2).2
   obtain ⟨hb, _⟩ := split_before_first_unique hl2' hnf1 hnf2
@@ -432,6 +432,18 @@ theorem validHeader_unique {input : String} {h1 h2 : Header}
   have htEq : h1.tooling = h2.tooling := nodup_key_unique_val hnd1 ht1 ht2
   have hoEq : o1 = o2 := nodup_key_unique_val hnd1 ho1 ho2
   have hrEq : r1 = r2 := nodup_key_unique_val hnd1 hr1 hr2
+  have hesEq : h1.earlyStop = h2.earlyStop := by
+    rcases hes1 with ⟨hnin1, h1none⟩ | ⟨esStr1, es1, hmem1, hp1, h1some⟩
+    · rcases hes2 with ⟨_, h2none⟩ | ⟨esStr2, _, hmem2, _, _⟩
+      · rw [h1none, h2none]
+      · exact absurd (List.mem_map.mpr ⟨("EARLY_STOP", esStr2), hmem2, rfl⟩) hnin1
+    · rcases hes2 with ⟨hnin2, _⟩ | ⟨esStr2, es2, hmem2, hp2, h2some⟩
+      · exact absurd (List.mem_map.mpr ⟨("EARLY_STOP", esStr1), hmem1, rfl⟩) hnin2
+      · have hstrEq : esStr1 = esStr2 := nodup_key_unique_val hnd1 hmem1 hmem2
+        subst hstrEq
+        rw [hp1] at hp2
+        cases hp2
+        rw [h1some, h2some]
   subst hsEq hmEq heEq hoEq hrEq
   rw [hps1] at hps2
   rw [hpm1] at hpm2
@@ -440,19 +452,20 @@ theorem validHeader_unique {input : String} {h1 h2 : Header}
   rw [hpr1] at hpr2
   cases h1
   cases h2
-  simp only at hps2 hpm2 hpe2 htEq hpo2 hpr2
+  simp only at hps2 hpm2 hpe2 htEq hpo2 hpr2 hesEq
   cases hps2
   cases hpm2
   cases hpe2
   cases hpo2
   cases hpr2
   subst htEq
+  subst hesEq
   rfl
 
 theorem validHeader_and_refusal_disjoint {input : String} {hdr : Header} {err : HeaderError}
     (hv : ValidHeader input hdr) (hr : HeaderRefusal input err) : False := by
   rcases hv with ⟨body, tail, kvs, sStr, mStr, eStr, oStr, rStr, hlines, hnf, hmap, hkeys, hnd, hall,
-    hs, hps, hm, hpm, he, hpe, ht, htv, hunexec, ho, hpo, hrep, hprep⟩
+    hs, hps, hm, hpm, he, hpe, ht, htv, hunexec, ho, hpo, hrep, hprep, hes⟩
   have hfm : body.filterMap splitKeyValue = kvs := map_eq_map_some_filterMap hmap
   cases hr with
   | missingOpeningFence hno =>
@@ -552,6 +565,16 @@ theorem validHeader_and_refusal_disjoint {input : String} {hdr : Header} {err : 
     have heq := nodup_key_unique_val hnd hmem hrep
     rw [heq, hprep] at hnone
     cases hnone
+  | invalidEarlyStop hlines2 hnf2 hmem hnone =>
+    rw [hlines] at hlines2
+    obtain ⟨hb, _⟩ := split_before_first_unique (List.cons.inj hlines2).2 hnf hnf2
+    subst hb
+    rw [hfm] at hmem
+    rcases hes with ⟨hnin, _⟩ | ⟨esStr, es, hesMem, hpes, _⟩
+    · exact hnin (List.mem_map.mpr ⟨_, hmem, rfl⟩)
+    · have heq := nodup_key_unique_val hnd hmem hesMem
+      rw [heq, hpes] at hnone
+      cases hnone
 
 theorem validHeader_total (input : String) :
     (∃ hdr, ValidHeader input hdr) ∨ (∃ err, HeaderRefusal input err) := by
@@ -574,7 +597,7 @@ theorem validHeader_total (input : String) :
           let kvs := body.filterMap splitKeyValue
           have hmap : body.map splitKeyValue = kvs.map some :=
             map_eq_map_some_of_all_isSome body hallSome
-          by_cases hunk : ∃ kv ∈ kvs, kv.1 ∉ requiredHeaderKeys
+          by_cases hunk : ∃ kv ∈ kvs, kv.1 ∉ allowedHeaderKeys
           · obtain ⟨⟨k, v⟩, hkvMem, hnin⟩ := hunk
             have hlineMem : ∃ line ∈ body, splitKeyValue line = some (k, v) := by
               have hsm : some (k, v) ∈ body.map splitKeyValue := by
@@ -583,7 +606,7 @@ theorem validHeader_total (input : String) :
               exact List.mem_map.mp hsm
             obtain ⟨line, hlm, hls⟩ := hlineMem
             exact .inr ⟨.unknownKey k, .unknownKey hlines hnf hlm hls hnin⟩
-          · have hkeys : ∀ kv ∈ kvs, kv.1 ∈ requiredHeaderKeys := by
+          · have hkeys : ∀ kv ∈ kvs, kv.1 ∈ allowedHeaderKeys := by
               intro kv hkv
               exact Classical.byContradiction fun hnin => hunk ⟨kv, hkv, hnin⟩
             by_cases hnd : (kvs.map Prod.fst).Nodup
@@ -624,17 +647,41 @@ theorem validHeader_total (input : String) :
                               .invalidRepairRoundsUsed hlines hnf hrMem hpr⟩
                           | some rep =>
                             by_cases hunex : ex = false → tStr = "none"
-                            · let hdr : Header :=
-                                { status := st
-                                  mode := md
-                                  executed := ex
-                                  tooling := tStr
-                                  obligationsDischarged := ob
-                                  repairRoundsUsed := rep }
-                              exact .inl ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
-                                hlines, hnf, hmap, hkeys, hnd, hreq,
-                                hsMem, hps, hmMem, hpm, heMem, hpe, htMem, htv, hunex,
-                                hoMem, hpo, hrMem, hpr⟩
+                            · by_cases hesIn : "EARLY_STOP" ∈ kvs.map Prod.fst
+                              · obtain ⟨⟨k', esStr⟩, hesMem, hfst⟩ := List.mem_map.mp hesIn
+                                dsimp at hfst
+                                subst hfst
+                                cases hpes : parseEarlyStopValue esStr with
+                                | none =>
+                                  exact .inr ⟨.invalidEarlyStop esStr,
+                                    .invalidEarlyStop hlines hnf hesMem hpes⟩
+                                | some es =>
+                                  let hdr : Header :=
+                                    { status := st
+                                      mode := md
+                                      executed := ex
+                                      tooling := tStr
+                                      obligationsDischarged := ob
+                                      repairRoundsUsed := rep
+                                      earlyStop := some es }
+                                  exact .inl ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
+                                    hlines, hnf, hmap, hkeys, hnd, hreq,
+                                    hsMem, hps, hmMem, hpm, heMem, hpe, htMem, htv, hunex,
+                                    hoMem, hpo, hrMem, hpr,
+                                    Or.inr ⟨esStr, es, hesMem, hpes, rfl⟩⟩
+                              · let hdr : Header :=
+                                  { status := st
+                                    mode := md
+                                    executed := ex
+                                    tooling := tStr
+                                    obligationsDischarged := ob
+                                    repairRoundsUsed := rep
+                                    earlyStop := none }
+                                exact .inl ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
+                                  hlines, hnf, hmap, hkeys, hnd, hreq,
+                                  hsMem, hps, hmMem, hpm, heMem, hpe, htMem, htv, hunex,
+                                  hoMem, hpo, hrMem, hpr,
+                                  Or.inl ⟨hesIn, rfl⟩⟩
                             · have ⟨hexF, htNe⟩ := Classical.not_imp.mp hunex
                               have heStrEq : eStr = "false" := by
                                 subst hexF
@@ -657,10 +704,10 @@ theorem validHeader_iff_healthy {input : String} :
   constructor
   · rintro ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
       hlines, _, hmap, hkeys, hnd, hall,
-      hs, hps, hm, hpm, he, hpe, ht, htv, hunex, ho, hpo, hr, hpr⟩
+      hs, hps, hm, hpm, he, hpe, ht, htv, hunex, ho, hpo, hr, hpr, hes⟩
     have hsIn : sStr ∈ ["VERIFIED", "PARTIAL", "FAILED"] := by
       unfold parseStatusValue at hps; split at hps <;> simp_all
-    have hmIn : mStr ∈ ["DEDUCTIVE", "HYBRID_PATHOLOGY"] := by
+    have hmIn : mStr ∈ ["FORMAL_PROOF", "EMPIRICAL"] := by
       unfold parseModeValue at hpm; split at hpm <;> simp_all
     have heIn : eStr ∈ ["true", "false"] := by
       unfold parseExecutedValue at hpe; split at hpe <;> simp_all
@@ -675,41 +722,6 @@ theorem validHeader_iff_healthy {input : String} :
         simp [parseExecutedValue] at hpe
         exact hpe
       exact hunex hexF
-    let canonicalKvs : List (String × String) :=
-      [ ("STATUS", sStr)
-      , ("MODE", mStr)
-      , ("EXECUTED", eStr)
-      , ("TOOLING", hdr.tooling)
-      , ("OBLIGATIONS_DISCHARGED", oStr)
-      , ("REPAIR_ROUNDS_USED", rStr) ]
-    have hndCanon : canonicalKvs.Nodup := by
-      apply nodup_of_map Prod.fst
-      change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
-        "REPAIR_ROUNDS_USED"].Nodup
-      decide
-    have hndKvs : kvs.Nodup := nodup_of_map Prod.fst hnd
-    have hpermKvs : kvs.Perm canonicalKvs := by
-      refine (List.perm_ext_iff_of_nodup hndKvs hndCanon).mpr fun ⟨k, v⟩ => ?_
-      constructor
-      · intro hmem
-        have hk := hkeys (k, v) hmem
-        simp only [requiredHeaderKeys, List.mem_cons, List.not_mem_nil, or_false] at hk
-        rcases hk with rfl | rfl | rfl | rfl | rfl | rfl
-        · have := nodup_key_unique_val hnd hmem hs; subst this; simp [canonicalKvs]
-        · have := nodup_key_unique_val hnd hmem hm; subst this; simp [canonicalKvs]
-        · have := nodup_key_unique_val hnd hmem he; subst this; simp [canonicalKvs]
-        · have := nodup_key_unique_val hnd hmem ht; subst this; simp [canonicalKvs]
-        · have := nodup_key_unique_val hnd hmem ho; subst this; simp [canonicalKvs]
-        · have := nodup_key_unique_val hnd hmem hr; subst this; simp [canonicalKvs]
-      · intro hmem
-        simp only [canonicalKvs, List.mem_cons, List.not_mem_nil, or_false] at hmem
-        rcases hmem with h | h | h | h | h | h <;> cases h
-        · exact hs
-        · exact hm
-        · exact he
-        · exact ht
-        · exact ho
-        · exact hr
     have hbodyEq : body = kvs.map fun kv => kv.1 ++ ": " ++ kv.2 := by
       suffices ∀ (bs : List String) (ps : List (String × String)),
           bs.map splitKeyValue = ps.map some → bs = ps.map fun kv => kv.1 ++ ": " ++ kv.2 from
@@ -728,14 +740,106 @@ theorem validHeader_iff_healthy {input : String} :
         | cons kv kvs' =>
           simp only [List.map_cons, List.cons.injEq] at hm' ⊢
           exact ⟨splitKeyValue_eq_some_line hm'.1, ih kvs' hm'.2⟩
-    have hpermBody : body.Perm (canonicalKvs.map fun kv => kv.1 ++ ": " ++ kv.2) := by
-      rw [hbodyEq]
-      exact hpermKvs.map _
-    refine ⟨sStr, mStr, eStr, hdr.tooling, oStr, rStr, body, tail,
-      hsIn, hmIn, heIn, (healthy_isSingleLineTooling_iff _).mpr htv, hunexStr, hoIn, hrIn,
-      by simpa [healthy_docLines_eq] using hlines, by simpa [canonicalKvs] using hpermBody⟩
-  · rintro ⟨sStr, mStr, eStr, tStr, oStr, rStr, body, tail,
-      hsIn, hmIn, heIn, htv, hunexStr, hoIn, hrIn, hlines, hperm⟩
+    have hndKvs : kvs.Nodup := nodup_of_map Prod.fst hnd
+    rcases hes with ⟨hninEs, _⟩ | ⟨esStr, es, hesMem, hpes, _⟩
+    · let canonicalKvs : List (String × String) :=
+        [ ("STATUS", sStr)
+        , ("MODE", mStr)
+        , ("EXECUTED", eStr)
+        , ("TOOLING", hdr.tooling)
+        , ("OBLIGATIONS_DISCHARGED", oStr)
+        , ("REPAIR_ROUNDS_USED", rStr) ]
+      have hndCanon : canonicalKvs.Nodup := by
+        apply nodup_of_map Prod.fst
+        change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
+          "REPAIR_ROUNDS_USED"].Nodup
+        decide
+      have hpermKvs : kvs.Perm canonicalKvs := by
+        refine (List.perm_ext_iff_of_nodup hndKvs hndCanon).mpr fun ⟨k, v⟩ => ?_
+        constructor
+        · intro hmem
+          have hk := hkeys (k, v) hmem
+          simp only [allowedHeaderKeys, requiredHeaderKeys, List.cons_append,
+            List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hk
+          rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+          · have := nodup_key_unique_val hnd hmem hs; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem hm; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem he; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem ht; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem ho; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem hr; subst this; simp [canonicalKvs]
+          · exact absurd (List.mem_map.mpr ⟨("EARLY_STOP", v), hmem, rfl⟩) hninEs
+        · intro hmem
+          simp only [canonicalKvs, List.mem_cons, List.not_mem_nil, or_false] at hmem
+          rcases hmem with h | h | h | h | h | h <;> cases h
+          · exact hs
+          · exact hm
+          · exact he
+          · exact ht
+          · exact ho
+          · exact hr
+      have hpermBody : body.Perm (canonicalKvs.map fun kv => kv.1 ++ ": " ++ kv.2) := by
+        rw [hbodyEq]
+        exact hpermKvs.map _
+      refine ⟨sStr, mStr, eStr, hdr.tooling, oStr, rStr, [], body, tail,
+        hsIn, hmIn, heIn, (healthy_isSingleLineTooling_iff _).mpr htv, hunexStr, hoIn, hrIn,
+        Or.inl rfl, by simpa [healthy_docLines_eq] using hlines,
+        by simpa [canonicalKvs] using hpermBody⟩
+    · have hesStrIn : esStr = "PROVED_IMPOSSIBLE" ∨ esStr = "EXTERNAL_BLOCKER" := by
+        unfold parseEarlyStopValue at hpes; split at hpes <;> simp_all
+      let canonicalKvs : List (String × String) :=
+        [ ("STATUS", sStr)
+        , ("MODE", mStr)
+        , ("EXECUTED", eStr)
+        , ("TOOLING", hdr.tooling)
+        , ("OBLIGATIONS_DISCHARGED", oStr)
+        , ("REPAIR_ROUNDS_USED", rStr)
+        , ("EARLY_STOP", esStr) ]
+      have hndCanon : canonicalKvs.Nodup := by
+        apply nodup_of_map Prod.fst
+        change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
+          "REPAIR_ROUNDS_USED", "EARLY_STOP"].Nodup
+        decide
+      have hpermKvs : kvs.Perm canonicalKvs := by
+        refine (List.perm_ext_iff_of_nodup hndKvs hndCanon).mpr fun ⟨k, v⟩ => ?_
+        constructor
+        · intro hmem
+          have hk := hkeys (k, v) hmem
+          simp only [allowedHeaderKeys, requiredHeaderKeys, List.cons_append,
+            List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hk
+          rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+          · have := nodup_key_unique_val hnd hmem hs; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem hm; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem he; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem ht; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem ho; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem hr; subst this; simp [canonicalKvs]
+          · have := nodup_key_unique_val hnd hmem hesMem; subst this; simp [canonicalKvs]
+        · intro hmem
+          simp only [canonicalKvs, List.mem_cons, List.not_mem_nil, or_false] at hmem
+          rcases hmem with h | h | h | h | h | h | h <;> cases h
+          · exact hs
+          · exact hm
+          · exact he
+          · exact ht
+          · exact ho
+          · exact hr
+          · exact hesMem
+      have hpermBody : body.Perm (canonicalKvs.map fun kv => kv.1 ++ ": " ++ kv.2) := by
+        rw [hbodyEq]
+        exact hpermKvs.map _
+      have hesLineChoice : ["EARLY_STOP: " ++ esStr] = [] ∨
+          ["EARLY_STOP: " ++ esStr] = ["EARLY_STOP: PROVED_IMPOSSIBLE"] ∨
+          ["EARLY_STOP: " ++ esStr] = ["EARLY_STOP: EXTERNAL_BLOCKER"] := by
+        rcases hesStrIn with rfl | rfl
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr rfl)
+      refine ⟨sStr, mStr, eStr, hdr.tooling, oStr, rStr, ["EARLY_STOP: " ++ esStr], body, tail,
+        hsIn, hmIn, heIn, (healthy_isSingleLineTooling_iff _).mpr htv, hunexStr, hoIn, hrIn,
+        hesLineChoice, by simpa [healthy_docLines_eq] using hlines,
+        by simpa [canonicalKvs] using hpermBody⟩
+  · rintro ⟨sStr, mStr, eStr, tStr, oStr, rStr, earlyStopLine, body, tail,
+      hsIn, hmIn, heIn, htv, hunexStr, hoIn, hrIn, hesChoice, hlines, hperm⟩
     have hst : ∃ st, parseStatusValue sStr = some st := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hsIn
       rcases hsIn with rfl | rfl | rfl <;> exact ⟨_, rfl⟩
@@ -756,104 +860,293 @@ theorem validHeader_iff_healthy {input : String} :
     obtain ⟨ex, hpe⟩ := hex
     obtain ⟨ob, hpo⟩ := hob
     obtain ⟨rep, hpr⟩ := hrep
-    let canonLines : List String :=
-      [ "STATUS: " ++ sStr
-      , "MODE: " ++ mStr
-      , "EXECUTED: " ++ eStr
-      , "TOOLING: " ++ tStr
-      , "OBLIGATIONS_DISCHARGED: " ++ oStr
-      , "REPAIR_ROUNDS_USED: " ++ rStr ]
-    let canonKvs : List (String × String) :=
-      [ ("STATUS", sStr)
-      , ("MODE", mStr)
-      , ("EXECUTED", eStr)
-      , ("TOOLING", tStr)
-      , ("OBLIGATIONS_DISCHARGED", oStr)
-      , ("REPAIR_ROUNDS_USED", rStr) ]
-    have hnfCanon : "```" ∉ canonLines := by
-      intro hmem
-      simp only [canonLines, List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with h | h | h | h | h | h <;>
-        have hch := congrArg String.toList h <;>
-        simp [String.toList_append] at hch
-    have hnf : "```" ∉ body := fun hm => hnfCanon (hperm.mem_iff.mp hm)
-    have hcanonMap : canonLines.map splitKeyValue = canonKvs.map some := by
-      have h1 : splitKeyValue ("STATUS" ++ ": " ++ sStr) = some ("STATUS", sStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      have h2 : splitKeyValue ("MODE" ++ ": " ++ mStr) = some ("MODE", mStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      have h3 : splitKeyValue ("EXECUTED" ++ ": " ++ eStr) = some ("EXECUTED", eStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      have h4 : splitKeyValue ("TOOLING" ++ ": " ++ tStr) = some ("TOOLING", tStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      have h5 : splitKeyValue ("OBLIGATIONS_DISCHARGED" ++ ": " ++ oStr) =
-          some ("OBLIGATIONS_DISCHARGED", oStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      have h6 : splitKeyValue ("REPAIR_ROUNDS_USED" ++ ": " ++ rStr) =
-          some ("REPAIR_ROUNDS_USED", rStr) :=
-        splitKeyValue_of_colon_space (by decide) (by decide)
-      simp only [canonLines, canonKvs, List.map_cons, List.map_nil, List.cons.injEq, and_true]
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    have hallSome : ∀ line ∈ body, (splitKeyValue line).isSome = true := by
-      intro line hmem
-      have hmem' : line ∈ canonLines := hperm.mem_iff.mp hmem
-      have hopt : splitKeyValue line ∈ canonLines.map splitKeyValue :=
-        List.mem_map.mpr ⟨line, hmem', rfl⟩
-      rw [hcanonMap] at hopt
-      obtain ⟨_, _, heq⟩ := List.mem_map.mp hopt
-      rw [← heq]
-      rfl
-    let kvs := body.filterMap splitKeyValue
-    have hmap : body.map splitKeyValue = kvs.map some :=
-      map_eq_map_some_of_all_isSome body hallSome
-    have hpermOpt : (kvs.map some).Perm (canonKvs.map some) := by
-      rw [← hmap, ← hcanonMap]
-      exact hperm.map splitKeyValue
-    have hpermKvs : kvs.Perm canonKvs := by
-      have hfm := hpermOpt.map (fun o => o.getD ("", ""))
-      have hl : (kvs.map some).map (fun o => o.getD ("", "")) = kvs := by
-        induction kvs with
-        | nil => rfl
-        | cons _ _ ih => simp [ih]
-      have hr : (canonKvs.map some).map (fun o => o.getD ("", "")) = canonKvs := by
-        simp [canonKvs]
-      rw [hl, hr] at hfm
-      exact hfm
-    have hkeys : ∀ kv ∈ kvs, kv.1 ∈ requiredHeaderKeys := by
-      intro kv hkv
-      have hm := hpermKvs.mem_iff.mp hkv
-      simp only [canonKvs, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [requiredHeaderKeys]
-    have hnd : (kvs.map Prod.fst).Nodup := by
-      apply (hpermKvs.map Prod.fst).nodup_iff.mpr
-      change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
-        "REPAIR_ROUNDS_USED"].Nodup
-      decide
-    have hall : ∀ k ∈ requiredHeaderKeys, k ∈ kvs.map Prod.fst := by
-      intro k hk
-      exact (hpermKvs.map Prod.fst).mem_iff.mpr (by simpa [canonKvs, requiredHeaderKeys] using hk)
     have hunex : ex = false → tStr = "none" := by
       intro hexF
       apply hunexStr
       subst hexF
       unfold parseExecutedValue at hpe
       split at hpe <;> simp_all
-    let hdr : Header :=
-      { status := st
-        mode := md
-        executed := ex
-        tooling := tStr
-        obligationsDischarged := ob
-        repairRoundsUsed := rep }
-    exact ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
-      by simpa [healthy_docLines_eq] using hlines, hnf, hmap, hkeys, hnd, hall,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs]), hps,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpm,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpe,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs, hdr]),
-      (healthy_isSingleLineTooling_iff _).mp htv, hunex,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpo,
-      hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpr⟩
+    have h1 : splitKeyValue ("STATUS" ++ ": " ++ sStr) = some ("STATUS", sStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    have h2 : splitKeyValue ("MODE" ++ ": " ++ mStr) = some ("MODE", mStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    have h3 : splitKeyValue ("EXECUTED" ++ ": " ++ eStr) = some ("EXECUTED", eStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    have h4 : splitKeyValue ("TOOLING" ++ ": " ++ tStr) = some ("TOOLING", tStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    have h5 : splitKeyValue ("OBLIGATIONS_DISCHARGED" ++ ": " ++ oStr) =
+        some ("OBLIGATIONS_DISCHARGED", oStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    have h6 : splitKeyValue ("REPAIR_ROUNDS_USED" ++ ": " ++ rStr) =
+        some ("REPAIR_ROUNDS_USED", rStr) :=
+      splitKeyValue_of_colon_space (by decide) (by decide)
+    rcases hesChoice with rfl | rfl | rfl
+    · let canonLines : List String :=
+        [ "STATUS: " ++ sStr
+        , "MODE: " ++ mStr
+        , "EXECUTED: " ++ eStr
+        , "TOOLING: " ++ tStr
+        , "OBLIGATIONS_DISCHARGED: " ++ oStr
+        , "REPAIR_ROUNDS_USED: " ++ rStr ]
+      let canonKvs : List (String × String) :=
+        [ ("STATUS", sStr)
+        , ("MODE", mStr)
+        , ("EXECUTED", eStr)
+        , ("TOOLING", tStr)
+        , ("OBLIGATIONS_DISCHARGED", oStr)
+        , ("REPAIR_ROUNDS_USED", rStr) ]
+      have hperm' : body.Perm canonLines := by simpa [canonLines] using hperm
+      have hnfCanon : "```" ∉ canonLines := by
+        intro hmem
+        simp only [canonLines, List.mem_cons, List.not_mem_nil, or_false] at hmem
+        rcases hmem with h | h | h | h | h | h <;>
+          have hch := congrArg String.toList h <;>
+          simp [String.toList_append] at hch
+      have hnf : "```" ∉ body := fun hm => hnfCanon (hperm'.mem_iff.mp hm)
+      have hcanonMap : canonLines.map splitKeyValue = canonKvs.map some := by
+        simp only [canonLines, canonKvs, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+        exact ⟨h1, h2, h3, h4, h5, h6⟩
+      have hallSome : ∀ line ∈ body, (splitKeyValue line).isSome = true := by
+        intro line hmem
+        have hmem' : line ∈ canonLines := hperm'.mem_iff.mp hmem
+        have hopt : splitKeyValue line ∈ canonLines.map splitKeyValue :=
+          List.mem_map.mpr ⟨line, hmem', rfl⟩
+        rw [hcanonMap] at hopt
+        obtain ⟨_, _, heq⟩ := List.mem_map.mp hopt
+        rw [← heq]
+        rfl
+      let kvs := body.filterMap splitKeyValue
+      have hmap : body.map splitKeyValue = kvs.map some :=
+        map_eq_map_some_of_all_isSome body hallSome
+      have hpermOpt : (kvs.map some).Perm (canonKvs.map some) := by
+        rw [← hmap, ← hcanonMap]
+        exact hperm'.map splitKeyValue
+      have hpermKvs : kvs.Perm canonKvs := by
+        have hfm := hpermOpt.map (fun o => o.getD ("", ""))
+        have hl : (kvs.map some).map (fun o => o.getD ("", "")) = kvs := by
+          induction kvs with
+          | nil => rfl
+          | cons _ _ ih => simp [ih]
+        have hr : (canonKvs.map some).map (fun o => o.getD ("", "")) = canonKvs := by
+          simp [canonKvs]
+        rw [hl, hr] at hfm
+        exact hfm
+      have hkeys : ∀ kv ∈ kvs, kv.1 ∈ allowedHeaderKeys := by
+        intro kv hkv
+        have hm := hpermKvs.mem_iff.mp hkv
+        simp only [canonKvs, List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          simp [allowedHeaderKeys, requiredHeaderKeys]
+      have hnd : (kvs.map Prod.fst).Nodup := by
+        apply (hpermKvs.map Prod.fst).nodup_iff.mpr
+        change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
+          "REPAIR_ROUNDS_USED"].Nodup
+        decide
+      have hall : ∀ k ∈ requiredHeaderKeys, k ∈ kvs.map Prod.fst := by
+        intro k hk
+        exact (hpermKvs.map Prod.fst).mem_iff.mpr (by simpa [canonKvs, requiredHeaderKeys] using hk)
+      have hninEs : "EARLY_STOP" ∉ kvs.map Prod.fst := by
+        intro hm
+        have hm' := (hpermKvs.map Prod.fst).mem_iff.mp hm
+        simp [canonKvs] at hm'
+      let hdr : Header :=
+        { status := st
+          mode := md
+          executed := ex
+          tooling := tStr
+          obligationsDischarged := ob
+          repairRoundsUsed := rep
+          earlyStop := none }
+      exact ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
+        by simpa [healthy_docLines_eq] using hlines, hnf, hmap, hkeys, hnd, hall,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hps,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpm,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpe,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs, hdr]),
+        (healthy_isSingleLineTooling_iff _).mp htv, hunex,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpo,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpr,
+        Or.inl ⟨hninEs, rfl⟩⟩
+    · let canonLines : List String :=
+        [ "STATUS: " ++ sStr
+        , "MODE: " ++ mStr
+        , "EXECUTED: " ++ eStr
+        , "TOOLING: " ++ tStr
+        , "OBLIGATIONS_DISCHARGED: " ++ oStr
+        , "REPAIR_ROUNDS_USED: " ++ rStr
+        , "EARLY_STOP: PROVED_IMPOSSIBLE" ]
+      let canonKvs : List (String × String) :=
+        [ ("STATUS", sStr)
+        , ("MODE", mStr)
+        , ("EXECUTED", eStr)
+        , ("TOOLING", tStr)
+        , ("OBLIGATIONS_DISCHARGED", oStr)
+        , ("REPAIR_ROUNDS_USED", rStr)
+        , ("EARLY_STOP", "PROVED_IMPOSSIBLE") ]
+      have hperm' : body.Perm canonLines := by simpa [canonLines] using hperm
+      have hnfCanon : "```" ∉ canonLines := by
+        intro hmem
+        simp only [canonLines, List.mem_cons, List.not_mem_nil, or_false] at hmem
+        rcases hmem with h | h | h | h | h | h | h <;>
+          have hch := congrArg String.toList h <;>
+          simp [String.toList_append] at hch
+      have hnf : "```" ∉ body := fun hm => hnfCanon (hperm'.mem_iff.mp hm)
+      have h7 : splitKeyValue ("EARLY_STOP" ++ ": " ++ "PROVED_IMPOSSIBLE") =
+          some ("EARLY_STOP", "PROVED_IMPOSSIBLE") :=
+        splitKeyValue_of_colon_space (by decide) (by decide)
+      have hcanonMap : canonLines.map splitKeyValue = canonKvs.map some := by
+        simp only [canonLines, canonKvs, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+        exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
+      have hallSome : ∀ line ∈ body, (splitKeyValue line).isSome = true := by
+        intro line hmem
+        have hmem' : line ∈ canonLines := hperm'.mem_iff.mp hmem
+        have hopt : splitKeyValue line ∈ canonLines.map splitKeyValue :=
+          List.mem_map.mpr ⟨line, hmem', rfl⟩
+        rw [hcanonMap] at hopt
+        obtain ⟨_, _, heq⟩ := List.mem_map.mp hopt
+        rw [← heq]
+        rfl
+      let kvs := body.filterMap splitKeyValue
+      have hmap : body.map splitKeyValue = kvs.map some :=
+        map_eq_map_some_of_all_isSome body hallSome
+      have hpermOpt : (kvs.map some).Perm (canonKvs.map some) := by
+        rw [← hmap, ← hcanonMap]
+        exact hperm'.map splitKeyValue
+      have hpermKvs : kvs.Perm canonKvs := by
+        have hfm := hpermOpt.map (fun o => o.getD ("", ""))
+        have hl : (kvs.map some).map (fun o => o.getD ("", "")) = kvs := by
+          induction kvs with
+          | nil => rfl
+          | cons _ _ ih => simp [ih]
+        have hr : (canonKvs.map some).map (fun o => o.getD ("", "")) = canonKvs := by
+          simp [canonKvs]
+        rw [hl, hr] at hfm
+        exact hfm
+      have hkeys : ∀ kv ∈ kvs, kv.1 ∈ allowedHeaderKeys := by
+        intro kv hkv
+        have hm := hpermKvs.mem_iff.mp hkv
+        simp only [canonKvs, List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          simp [allowedHeaderKeys, requiredHeaderKeys]
+      have hnd : (kvs.map Prod.fst).Nodup := by
+        apply (hpermKvs.map Prod.fst).nodup_iff.mpr
+        change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
+          "REPAIR_ROUNDS_USED", "EARLY_STOP"].Nodup
+        decide
+      have hall : ∀ k ∈ requiredHeaderKeys, k ∈ kvs.map Prod.fst := by
+        intro k hk
+        exact (hpermKvs.map Prod.fst).mem_iff.mpr (by
+          simp only [requiredHeaderKeys, List.mem_cons, List.not_mem_nil, or_false] at hk
+          rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [canonKvs])
+      let hdr : Header :=
+        { status := st
+          mode := md
+          executed := ex
+          tooling := tStr
+          obligationsDischarged := ob
+          repairRoundsUsed := rep
+          earlyStop := some .provedImpossible }
+      exact ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
+        by simpa [healthy_docLines_eq] using hlines, hnf, hmap, hkeys, hnd, hall,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hps,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpm,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpe,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs, hdr]),
+        (healthy_isSingleLineTooling_iff _).mp htv, hunex,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpo,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpr,
+        Or.inr ⟨"PROVED_IMPOSSIBLE", .provedImpossible,
+          hpermKvs.mem_iff.mpr (by simp [canonKvs]), rfl, rfl⟩⟩
+    · let canonLines : List String :=
+        [ "STATUS: " ++ sStr
+        , "MODE: " ++ mStr
+        , "EXECUTED: " ++ eStr
+        , "TOOLING: " ++ tStr
+        , "OBLIGATIONS_DISCHARGED: " ++ oStr
+        , "REPAIR_ROUNDS_USED: " ++ rStr
+        , "EARLY_STOP: EXTERNAL_BLOCKER" ]
+      let canonKvs : List (String × String) :=
+        [ ("STATUS", sStr)
+        , ("MODE", mStr)
+        , ("EXECUTED", eStr)
+        , ("TOOLING", tStr)
+        , ("OBLIGATIONS_DISCHARGED", oStr)
+        , ("REPAIR_ROUNDS_USED", rStr)
+        , ("EARLY_STOP", "EXTERNAL_BLOCKER") ]
+      have hperm' : body.Perm canonLines := by simpa [canonLines] using hperm
+      have hnfCanon : "```" ∉ canonLines := by
+        intro hmem
+        simp only [canonLines, List.mem_cons, List.not_mem_nil, or_false] at hmem
+        rcases hmem with h | h | h | h | h | h | h <;>
+          have hch := congrArg String.toList h <;>
+          simp [String.toList_append] at hch
+      have hnf : "```" ∉ body := fun hm => hnfCanon (hperm'.mem_iff.mp hm)
+      have h7 : splitKeyValue ("EARLY_STOP" ++ ": " ++ "EXTERNAL_BLOCKER") =
+          some ("EARLY_STOP", "EXTERNAL_BLOCKER") :=
+        splitKeyValue_of_colon_space (by decide) (by decide)
+      have hcanonMap : canonLines.map splitKeyValue = canonKvs.map some := by
+        simp only [canonLines, canonKvs, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+        exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
+      have hallSome : ∀ line ∈ body, (splitKeyValue line).isSome = true := by
+        intro line hmem
+        have hmem' : line ∈ canonLines := hperm'.mem_iff.mp hmem
+        have hopt : splitKeyValue line ∈ canonLines.map splitKeyValue :=
+          List.mem_map.mpr ⟨line, hmem', rfl⟩
+        rw [hcanonMap] at hopt
+        obtain ⟨_, _, heq⟩ := List.mem_map.mp hopt
+        rw [← heq]
+        rfl
+      let kvs := body.filterMap splitKeyValue
+      have hmap : body.map splitKeyValue = kvs.map some :=
+        map_eq_map_some_of_all_isSome body hallSome
+      have hpermOpt : (kvs.map some).Perm (canonKvs.map some) := by
+        rw [← hmap, ← hcanonMap]
+        exact hperm'.map splitKeyValue
+      have hpermKvs : kvs.Perm canonKvs := by
+        have hfm := hpermOpt.map (fun o => o.getD ("", ""))
+        have hl : (kvs.map some).map (fun o => o.getD ("", "")) = kvs := by
+          induction kvs with
+          | nil => rfl
+          | cons _ _ ih => simp [ih]
+        have hr : (canonKvs.map some).map (fun o => o.getD ("", "")) = canonKvs := by
+          simp [canonKvs]
+        rw [hl, hr] at hfm
+        exact hfm
+      have hkeys : ∀ kv ∈ kvs, kv.1 ∈ allowedHeaderKeys := by
+        intro kv hkv
+        have hm := hpermKvs.mem_iff.mp hkv
+        simp only [canonKvs, List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          simp [allowedHeaderKeys, requiredHeaderKeys]
+      have hnd : (kvs.map Prod.fst).Nodup := by
+        apply (hpermKvs.map Prod.fst).nodup_iff.mpr
+        change ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED",
+          "REPAIR_ROUNDS_USED", "EARLY_STOP"].Nodup
+        decide
+      have hall : ∀ k ∈ requiredHeaderKeys, k ∈ kvs.map Prod.fst := by
+        intro k hk
+        exact (hpermKvs.map Prod.fst).mem_iff.mpr (by
+          simp only [requiredHeaderKeys, List.mem_cons, List.not_mem_nil, or_false] at hk
+          rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [canonKvs])
+      let hdr : Header :=
+        { status := st
+          mode := md
+          executed := ex
+          tooling := tStr
+          obligationsDischarged := ob
+          repairRoundsUsed := rep
+          earlyStop := some .externalBlocker }
+      exact ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
+        by simpa [healthy_docLines_eq] using hlines, hnf, hmap, hkeys, hnd, hall,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hps,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpm,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpe,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs, hdr]),
+        (healthy_isSingleLineTooling_iff _).mp htv, hunex,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpo,
+        hpermKvs.mem_iff.mpr (by simp [canonKvs]), hpr,
+        Or.inr ⟨"EXTERNAL_BLOCKER", .externalBlocker,
+          hpermKvs.mem_iff.mpr (by simp [canonKvs]), rfl, rfl⟩⟩
 
 theorem headerRefusal_classified (input : String) (err : HeaderError)
     (href : HeaderRefusal input err) : ¬ Healthy.HealthyHeaderInput input := by
@@ -876,11 +1169,13 @@ theorem headerRefusal_classified (input : String) (err : HeaderError)
       exact validHeader_and_refusal_disjoint hv (.invalidObligationsDischarged h1 h2 h3 h4)
   | invalidRepairRoundsUsed h1 h2 h3 h4 =>
       exact validHeader_and_refusal_disjoint hv (.invalidRepairRoundsUsed h1 h2 h3 h4)
+  | invalidEarlyStop h1 h2 h3 h4 =>
+      exact validHeader_and_refusal_disjoint hv (.invalidEarlyStop h1 h2 h3 h4)
 
 def sampleHeaderInput : String :=
   "```yaml" ++ "\n" ++
   ("STATUS: VERIFIED" ++ "\n" ++
-  ("MODE: DEDUCTIVE" ++ "\n" ++
+  ("MODE: FORMAL_PROOF" ++ "\n" ++
   ("EXECUTED: true" ++ "\n" ++
   ("TOOLING: Lean 4.36.0" ++ "\n" ++
   ("OBLIGATIONS_DISCHARGED: 5/5" ++ "\n" ++
@@ -889,7 +1184,7 @@ def sampleHeaderInput : String :=
 
 def sampleHeader : Header where
   status := .verified
-  mode := .deductive
+  mode := .formalProof
   executed := true
   tooling := "Lean 4.36.0"
   obligationsDischarged := 5
@@ -901,7 +1196,7 @@ theorem sampleHeaderInput_lines :
     splitLines sampleHeaderInput =
       [ "```yaml"
       , "STATUS: VERIFIED"
-      , "MODE: DEDUCTIVE"
+      , "MODE: FORMAL_PROOF"
       , "EXECUTED: true"
       , "TOOLING: Lean 4.36.0"
       , "OBLIGATIONS_DISCHARGED: 5/5"
@@ -910,7 +1205,7 @@ theorem sampleHeaderInput_lines :
   unfold sampleHeaderInput
   rw [splitLines_cons_nl "```yaml" _ (by decide)]
   rw [splitLines_cons_nl "STATUS: VERIFIED" _ (by decide)]
-  rw [splitLines_cons_nl "MODE: DEDUCTIVE" _ (by decide)]
+  rw [splitLines_cons_nl "MODE: FORMAL_PROOF" _ (by decide)]
   rw [splitLines_cons_nl "EXECUTED: true" _ (by decide)]
   rw [splitLines_cons_nl "TOOLING: Lean 4.36.0" _ (by decide)]
   rw [splitLines_cons_nl "OBLIGATIONS_DISCHARGED: 5/5" _ (by decide)]
@@ -918,14 +1213,15 @@ theorem sampleHeaderInput_lines :
   decide
 
 theorem sampleHeaderInput_healthy : Healthy.HealthyHeaderInput sampleHeaderInput := by
-  refine ⟨"VERIFIED", "DEDUCTIVE", "true", "Lean 4.36.0", "5/5", "0/3",
+  refine ⟨"VERIFIED", "FORMAL_PROOF", "true", "Lean 4.36.0", "5/5", "0/3", [],
     [ "STATUS: VERIFIED"
-    , "MODE: DEDUCTIVE"
+    , "MODE: FORMAL_PROOF"
     , "EXECUTED: true"
     , "TOOLING: Lean 4.36.0"
     , "OBLIGATIONS_DISCHARGED: 5/5"
     , "REPAIR_ROUNDS_USED: 0/3" ], [],
-    by decide, by decide, by decide, ?_, by decide, by decide, by decide, ?_, List.Perm.refl _⟩
+    by decide, by decide, by decide, ?_, by decide, by decide, by decide, Or.inl rfl,
+    ?_, by simp [List.Perm.refl]⟩
   · refine ⟨by decide, fun c hc => ?_, by decide, by decide⟩
     simp only [String.reduceToList, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
@@ -934,25 +1230,25 @@ theorem sampleHeaderInput_healthy : Healthy.HealthyHeaderInput sampleHeaderInput
 theorem sampleHeaderInput_valid : ValidHeader sampleHeaderInput sampleHeader := by
   let body : List String :=
     [ "STATUS: VERIFIED"
-    , "MODE: DEDUCTIVE"
+    , "MODE: FORMAL_PROOF"
     , "EXECUTED: true"
     , "TOOLING: Lean 4.36.0"
     , "OBLIGATIONS_DISCHARGED: 5/5"
     , "REPAIR_ROUNDS_USED: 0/3" ]
   let kvs : List (String × String) :=
     [ ("STATUS", "VERIFIED")
-    , ("MODE", "DEDUCTIVE")
+    , ("MODE", "FORMAL_PROOF")
     , ("EXECUTED", "true")
     , ("TOOLING", "Lean 4.36.0")
     , ("OBLIGATIONS_DISCHARGED", "5/5")
     , ("REPAIR_ROUNDS_USED", "0/3") ]
-  refine ⟨body, [], kvs, "VERIFIED", "DEDUCTIVE", "true", "5/5", "0/3",
+  refine ⟨body, [], kvs, "VERIFIED", "FORMAL_PROOF", "true", "5/5", "0/3",
     sampleHeaderInput_lines, by decide, ?_, by decide, by decide, by decide,
     by decide, rfl, by decide, rfl, by decide, rfl, by decide, ?_, by decide,
-    by decide, rfl, by decide, rfl⟩
+    by decide, rfl, by decide, rfl, Or.inl ⟨by decide, rfl⟩⟩
   · have h1 : splitKeyValue ("STATUS" ++ ": " ++ "VERIFIED") = some ("STATUS", "VERIFIED") :=
       splitKeyValue_of_colon_space (by decide) (by decide)
-    have h2 : splitKeyValue ("MODE" ++ ": " ++ "DEDUCTIVE") = some ("MODE", "DEDUCTIVE") :=
+    have h2 : splitKeyValue ("MODE" ++ ": " ++ "FORMAL_PROOF") = some ("MODE", "FORMAL_PROOF") :=
       splitKeyValue_of_colon_space (by decide) (by decide)
     have h3 : splitKeyValue ("EXECUTED" ++ ": " ++ "true") = some ("EXECUTED", "true") :=
       splitKeyValue_of_colon_space (by decide) (by decide)
@@ -2157,18 +2453,18 @@ theorem validReport_iff_healthy (r : Report) :
     ValidReport r ↔ Healthy.HealthyReport r := by
   unfold ValidReport Healthy.HealthyReport
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    exact ⟨h1, h2, (healthy_isSingleLineTooling_iff _).mpr h3, h4, h5, h6, h7,
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h6a, h6b, h7, h8, h9⟩
+    exact ⟨h1, h2, (healthy_isSingleLineTooling_iff _).mpr h3, h4, h5, h6, h6a, h6b, h7,
       fun s hs => (healthy_hasNonWhitespace_iff _).mpr (h8 s hs),
       fun k hk => h9 k ((healthy_requiredForHeader_iff r.header k).mp hk)⟩
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    exact ⟨h1, h2, (healthy_isSingleLineTooling_iff _).mp h3, h4, h5, h6, h7,
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h6a, h6b, h7, h8, h9⟩
+    exact ⟨h1, h2, (healthy_isSingleLineTooling_iff _).mp h3, h4, h5, h6, h6a, h6b, h7,
       fun s hs => (healthy_hasNonWhitespace_iff _).mp (h8 s hs),
       fun k hk => h9 k ((healthy_requiredForHeader_iff r.header k).mpr hk)⟩
 
 theorem validReport_and_refusal_disjoint {r : Report} {err : ValidationError}
     (hv : ValidReport r) (hr : ValidationRefusal r err) : False := by
-  rcases hv with ⟨hob, hrep, htool, hunex, hver, hnonver, hnd, hnonws, hreq⟩
+  rcases hv with ⟨hob, hrep, htool, hunex, hver, hnonver, hesVer, hprem, hnd, hnonws, hreq⟩
   cases hr with
   | obligationsOutOfRange h => omega
   | repairRoundsOutOfRange h => omega
@@ -2183,6 +2479,11 @@ theorem validReport_and_refusal_disjoint {r : Report} {err : ValidationError}
   | nonVerifiedFullObligations hst hfive =>
     have := hnonver hst
     omega
+  | earlyStopOnVerified hst hne => exact hne (hesVer hst)
+  | prematureFormalProofExit hmd hex hst hrepNe hnone =>
+    rcases hprem ⟨hmd, hex, hst⟩ with h3 | hsome
+    · exact hrepNe h3
+    · rw [hnone] at hsome; cases hsome
   | @duplicateSection k hcnt =>
     have hle := (list_nodup_iff_count_le_one (r.sections.map (·.kind))).mp hnd k
     omega
@@ -2199,18 +2500,32 @@ theorem validReport_total (r : Report) :
               r.header.executed = true ∧ ¬ IsNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5
           · by_cases hnonver : r.header.status = .partial_ ∨ r.header.status = .failed →
                 r.header.obligationsDischarged < 5
-            · by_cases hnd : (r.sections.map (·.kind)).Nodup
-              · by_cases hnonws : ∀ s ∈ r.sections, HasNonWhitespace s.body
-                · by_cases hreq : ∀ k, RequiredSection r.header k → k ∈ r.sections.map (·.kind)
-                  · exact .inl ⟨hob, hrep, htool, hunex, hver, hnonver, hnd, hnonws, hreq⟩
-                  · obtain ⟨k, hnk⟩ := Classical.not_forall.mp hreq
-                    obtain ⟨hneed, hnin⟩ := Classical.not_imp.mp hnk
-                    exact .inr ⟨.missingRequiredSection k, .missingRequiredSection hneed hnin⟩
-                · obtain ⟨s, hns⟩ := Classical.not_forall.mp hnonws
-                  obtain ⟨hmem, hno⟩ := Classical.not_imp.mp hns
-                  exact .inr ⟨.emptySectionBody s.kind, .emptySectionBody hmem hno⟩
-              · obtain ⟨k, hcnt⟩ := (list_not_nodup_iff_exists_count_ge_two (r.sections.map (·.kind))).mp hnd
-                exact .inr ⟨.duplicateSection k, .duplicateSection hcnt⟩
+            · by_cases hesVer : r.header.status = .verified → r.header.earlyStop = none
+              · by_cases hprem : r.header.mode = .formalProof ∧ r.header.executed = true ∧
+                    r.header.status ≠ .verified →
+                    r.header.repairRoundsUsed = 3 ∨ r.header.earlyStop.isSome = true
+                · by_cases hnd : (r.sections.map (·.kind)).Nodup
+                  · by_cases hnonws : ∀ s ∈ r.sections, HasNonWhitespace s.body
+                    · by_cases hreq : ∀ k, RequiredSection r.header k → k ∈ r.sections.map (·.kind)
+                      · exact .inl ⟨hob, hrep, htool, hunex, hver, hnonver, hesVer, hprem, hnd, hnonws, hreq⟩
+                      · obtain ⟨k, hnk⟩ := Classical.not_forall.mp hreq
+                        obtain ⟨hneed, hnin⟩ := Classical.not_imp.mp hnk
+                        exact .inr ⟨.missingRequiredSection k, .missingRequiredSection hneed hnin⟩
+                    · obtain ⟨s, hns⟩ := Classical.not_forall.mp hnonws
+                      obtain ⟨hmem, hno⟩ := Classical.not_imp.mp hns
+                      exact .inr ⟨.emptySectionBody s.kind, .emptySectionBody hmem hno⟩
+                  · obtain ⟨k, hcnt⟩ := (list_not_nodup_iff_exists_count_ge_two (r.sections.map (·.kind))).mp hnd
+                    exact .inr ⟨.duplicateSection k, .duplicateSection hcnt⟩
+                · obtain ⟨⟨hmd, hex, hst⟩, hbad⟩ := Classical.not_imp.mp hprem
+                  have hrepNe : r.header.repairRoundsUsed ≠ 3 := fun h3 => hbad (Or.inl h3)
+                  have hnone : r.header.earlyStop = none := by
+                    cases hes : r.header.earlyStop with
+                    | none => rfl
+                    | some _ => exact absurd (Or.inr (by simp [hes])) hbad
+                  exact .inr ⟨.prematureFormalProofExit,
+                    .prematureFormalProofExit hmd hex hst hrepNe hnone⟩
+              · obtain ⟨hst, hne⟩ := Classical.not_imp.mp hesVer
+                exact .inr ⟨.earlyStopOnVerified, .earlyStopOnVerified hst hne⟩
             · obtain ⟨hst, hge⟩ := Classical.not_imp.mp hnonver
               have hfive : r.header.obligationsDischarged = 5 := by omega
               exact .inr ⟨.nonVerifiedFullObligations r.header.status,
@@ -2255,6 +2570,10 @@ theorem validationRefusal_classified (r : Report) (err : ValidationError)
       exact validReport_and_refusal_disjoint hv (.verifiedIncompleteObligations h1 h2)
   | nonVerifiedFullObligations h1 h2 =>
       exact validReport_and_refusal_disjoint hv (.nonVerifiedFullObligations h1 h2)
+  | earlyStopOnVerified h1 h2 =>
+      exact validReport_and_refusal_disjoint hv (.earlyStopOnVerified h1 h2)
+  | prematureFormalProofExit h1 h2 h3 h4 h5 =>
+      exact validReport_and_refusal_disjoint hv (.prematureFormalProofExit h1 h2 h3 h4 h5)
   | duplicateSection h => exact validReport_and_refusal_disjoint hv (.duplicateSection h)
   | emptySectionBody h1 h2 => exact validReport_and_refusal_disjoint hv (.emptySectionBody h1 h2)
   | missingRequiredSection h1 h2 =>
@@ -2275,7 +2594,7 @@ def sampleValidReport : Report where
 def sampleInvalidReport : Report where
   header :=
     { status := .verified
-      mode := .deductive
+      mode := .formalProof
       executed := false
       tooling := "none"
       obligationsDischarged := 0
@@ -2283,7 +2602,8 @@ def sampleInvalidReport : Report where
   sections := []
 
 theorem sampleValidReport_valid : ValidReport sampleValidReport := by
-  refine ⟨by decide, by decide, ?_, by decide, ?_, by decide, by decide, ?_, ?_⟩
+  refine ⟨by decide, by decide, ?_, by decide, ?_, by decide, (fun _ => rfl),
+    (fun h => absurd rfl h.2.2), by decide, ?_, ?_⟩
   · refine ⟨by decide, fun c hc => ?_, by decide, by decide⟩
     simp only [sampleValidReport, sampleHeader, String.reduceToList, List.mem_cons,
       List.not_mem_nil, or_false] at hc
@@ -2570,15 +2890,15 @@ theorem validateReport_refuses_verified_mixedCase_none
   have hnotNone := (hv.2.2.2.2.1 hst).2.1
   rcases htool with ht | ht <;> rw [ht] at hnotNone <;> exact hnotNone (by unfold IsNoneTooling; decide)
 
-theorem validateReport_hybrid_partial_requires_band2_sections
+theorem validateReport_empirical_partial_requires_sections
     (f : ValidateReportFn) (hf : validateReportRecord.Meets f)
-    (r : Report) (hmode : r.header.mode = .hybridPathology)
+    (r : Report) (hmode : r.header.mode = .empirical)
     (hok : f r = .ok ()) :
     SectionKind.codePremiseChecks ∈ r.sections.map (·.kind) ∧
     SectionKind.minimality ∈ r.sections.map (·.kind) ∧
     SectionKind.novelReach ∈ r.sections.map (·.kind) := by
   have hv := hf.2 _ List.mem_cons_self r hok
-  have hreq := hv.2.2.2.2.2.2.2.2
+  have hreq := hv.2.2.2.2.2.2.2.2.2.2
   exact ⟨hreq .codePremiseChecks hmode,
     hreq .minimality (Or.inr hmode),
     hreq .novelReach (Or.inr hmode)⟩

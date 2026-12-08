@@ -5,9 +5,10 @@ public import HardToVarySpecification.Records
 public import HardToVarySpecification.Adequacy
 public import HardToVarySpecification.BlindSecondModel
 public import HardToVarySpecification.Comparison
-
-public section
-
-namespace HardToVarySpecification
-
-end HardToVarySpecification
+public import HardToVarySpecification.Refinement
+public import HardToVarySpecification.Explanations
+public import HardToVarySpecification.Deliverables
+public import HardToVarySpecification.Implementations
+public import HardToVarySpecification.Execution
+public import HardToVarySpecification.Required
+public import HardToVarySpecification.OwnersLog

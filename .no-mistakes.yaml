@@ -1,6 +1,5 @@
 # Validation configuration for rbeauchamp/hard-to-vary.
-# Bootstrap phase: validates AGY plugin structure and shell launcher; expanded to the full
-# Lean 4 + Regula + lean-intent spec-check + lean-no-comments gate when v0.1.0 core lands.
+# Full Lean 4 + Regula + lean-intent spec-check + AGY plugin + CLI verification gate.
 
 commands:
   verify: |
@@ -12,21 +11,24 @@ commands:
     if command -v agy >/dev/null 2>&1; then
       agy plugin validate --strict .
     fi
-    if [ -f lakefile.toml ]; then
+    test ! -e AGENTS.md
+    test -z "$(git ls-files '*.py')"
+    lake build --wfail
+    env -u REGULA_FULL lake lint
+    lake build --wfail HardToVaryCLI
+    lake build --wfail hard-to-vary
+    ./.lake/build/bin/hard-to-vary --version
+    ./.lake/build/bin/hard-to-vary init --mode formal-proof | ./.lake/build/bin/hard-to-vary check --no-record -
+    ./.lake/build/bin/hard-to-vary init --mode empirical | ./.lake/build/bin/hard-to-vary check --no-record -
+    ./.lake/build/bin/hard-to-vary check --no-record examples/formal-proof/report.md
+    ./.lake/build/bin/hard-to-vary check --no-record examples/empirical/report.md
+    (
+      cd specification
       lake build --wfail
       env -u REGULA_FULL lake lint
-      lake build --wfail HardToVaryCLI
-      lake build --wfail hard-to-vary
-    fi
-    if [ -f specification/lakefile.toml ]; then
-      (
-        cd specification
-        lake build --wfail
-        env -u REGULA_FULL lake lint
-        lake build --wfail spec-check
-        lake exe spec-check
-      )
-    fi
+      lake build --wfail spec-check
+      lake exe spec-check
+    )
 
 lint:
   covered_by_test: true

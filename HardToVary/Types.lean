@@ -11,8 +11,13 @@ inductive Status where
   deriving @[expose] DecidableEq, @[expose] Repr
 
 inductive Mode where
-  | deductive
-  | hybridPathology
+  | formalProof
+  | empirical
+  deriving @[expose] DecidableEq, @[expose] Repr
+
+inductive EarlyStopReason where
+  | provedImpossible
+  | externalBlocker
   deriving @[expose] DecidableEq, @[expose] Repr
 
 structure Header where
@@ -22,6 +27,7 @@ structure Header where
   tooling : String
   obligationsDischarged : Nat
   repairRoundsUsed : Nat
+  earlyStop : Option EarlyStopReason := none
   deriving @[expose] DecidableEq, @[expose] Repr
 
 inductive SectionKind where
@@ -35,6 +41,7 @@ inductive SectionKind where
   | globalLimits
   | falsificationProtocol
   | failClosedDiagnosis
+  | iterationLog
   deriving @[expose] DecidableEq, @[expose] Repr
 
 structure Section where
@@ -61,6 +68,7 @@ inductive HeaderError where
   | unexecutedNonNoneTooling (value : String)
   | invalidObligationsDischarged (value : String)
   | invalidRepairRoundsUsed (value : String)
+  | invalidEarlyStop (value : String)
   deriving @[expose] DecidableEq, @[expose] Repr
 
 inductive SectionsError where
@@ -79,6 +87,8 @@ inductive ValidationError where
   | verifiedWithNoneTooling
   | verifiedIncompleteObligations (count : Nat)
   | nonVerifiedFullObligations (status : Status)
+  | earlyStopOnVerified
+  | prematureFormalProofExit
   | duplicateSection (kind : SectionKind)
   | emptySectionBody (kind : SectionKind)
   | missingRequiredSection (kind : SectionKind)

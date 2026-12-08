@@ -36,22 +36,25 @@ def isSingleLineTooling (s : String) : Prop :=
     (s.toList.getLast?.map Char.isWhitespace) ≠ some true
 
 def HealthyHeaderInput (input : String) : Prop :=
-  ∃ statusVal modeVal execVal toolVal obVal repVal headerLines rest,
+  ∃ statusVal modeVal execVal toolVal obVal repVal earlyStopLine headerLines rest,
     statusVal ∈ ["VERIFIED", "PARTIAL", "FAILED"] ∧
-    modeVal ∈ ["DEDUCTIVE", "HYBRID_PATHOLOGY"] ∧
+    modeVal ∈ ["FORMAL_PROOF", "EMPIRICAL"] ∧
     execVal ∈ ["true", "false"] ∧
     isSingleLineTooling toolVal ∧
     (execVal = "false" → toolVal = "none") ∧
     obVal ∈ ["0/5", "1/5", "2/5", "3/5", "4/5", "5/5"] ∧
     repVal ∈ ["0/3", "1/3", "2/3", "3/3"] ∧
+    (earlyStopLine = [] ∨
+      earlyStopLine = ["EARLY_STOP: PROVED_IMPOSSIBLE"] ∨
+      earlyStopLine = ["EARLY_STOP: EXTERNAL_BLOCKER"]) ∧
     docLines input = "```yaml" :: headerLines ++ "```" :: rest ∧
     headerLines.Perm
-      [ "STATUS: " ++ statusVal
-      , "MODE: " ++ modeVal
-      , "EXECUTED: " ++ execVal
-      , "TOOLING: " ++ toolVal
-      , "OBLIGATIONS_DISCHARGED: " ++ obVal
-      , "REPAIR_ROUNDS_USED: " ++ repVal ]
+      ([ "STATUS: " ++ statusVal
+       , "MODE: " ++ modeVal
+       , "EXECUTED: " ++ execVal
+       , "TOOLING: " ++ toolVal
+       , "OBLIGATIONS_DISCHARGED: " ++ obVal
+       , "REPAIR_ROUNDS_USED: " ++ repVal ] ++ earlyStopLine)
 
 def leadingBackticksChars : List Char → Nat
   | '`' :: rest => leadingBackticksChars rest + 1
@@ -81,7 +84,8 @@ def knownSectionTitle (title : String) : Prop :=
     , "Trusted Computing Base"
     , "Global Limits"
     , "Falsification Protocol"
-    , "Fail-Closed Diagnosis" ]
+    , "Fail-Closed Diagnosis"
+    , "Iteration Log" ]
 
 inductive BalancedBody : List String → Prop where
   | nil : BalancedBody []
@@ -119,10 +123,11 @@ def isNoneTooling (s : String) : Prop :=
 def requiredForHeader (h : Header) : List SectionKind :=
   [ .framework, .trustedComputingBase, .globalLimits, .falsificationProtocol ] ++
     (if h.executed = true ∨ h.status = .verified then [.executionEvidence] else []) ++
-    (if h.mode = .hybridPathology then [.codePremiseChecks] else []) ++
-    (if h.status = .verified ∨ h.mode = .hybridPathology then [.minimality, .novelReach] else []) ++
+    (if h.mode = .empirical then [.codePremiseChecks] else []) ++
+    (if h.status = .verified ∨ h.mode = .empirical then [.minimality, .novelReach] else []) ++
     (if h.status = .verified then [.localRigidity] else []) ++
-    (if h.status = .partial_ ∨ h.status = .failed then [.failClosedDiagnosis] else [])
+    (if h.status = .partial_ ∨ h.status = .failed then [.failClosedDiagnosis] else []) ++
+    (if h.repairRoundsUsed > 0 ∨ h.status ≠ .verified then [.iterationLog] else [])
 
 def HealthyReport (r : Report) : Prop :=
   r.header.obligationsDischarged ≤ 5 ∧
@@ -133,6 +138,9 @@ def HealthyReport (r : Report) : Prop :=
     r.header.executed = true ∧ ¬ isNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5) ∧
   (r.header.status = .partial_ ∨ r.header.status = .failed →
     r.header.obligationsDischarged < 5) ∧
+  (r.header.status = .verified → r.header.earlyStop = none) ∧
+  (r.header.mode = .formalProof ∧ r.header.executed = true ∧ r.header.status ≠ .verified →
+    r.header.repairRoundsUsed = 3 ∨ r.header.earlyStop.isSome = true) ∧
   (r.sections.map (·.kind)).Nodup ∧
   (∀ s ∈ r.sections, hasNonWhitespace s.body) ∧
   (∀ k ∈ requiredForHeader r.header, k ∈ r.sections.map (·.kind))

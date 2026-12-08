@@ -29,3 +29,9 @@ linter.extra.unreachableTactic = true
 
 [[lean_lib]]
 name = "HardToVarySpecification"
+
+[[lean_exe]]
+name = "spec-check"
+root = "tools.check"
+needs = ["@hard-to-vary/HardToVaryCLI"]
+supportInterpreter = true

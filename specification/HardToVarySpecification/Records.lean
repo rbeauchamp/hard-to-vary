@@ -51,6 +51,9 @@ def requiredHeaderKeys : List String :=
   , "OBLIGATIONS_DISCHARGED"
   , "REPAIR_ROUNDS_USED" ]
 
+def allowedHeaderKeys : List String :=
+  requiredHeaderKeys ++ ["EARLY_STOP"]
+
 def splitKeyValueChars (acc : List Char) : List Char → Option (String × String)
   | [] => none
   | ':' :: ' ' :: rest =>
@@ -68,8 +71,8 @@ def parseStatusValue : String → Option Status
   | _ => none
 
 def parseModeValue : String → Option Mode
-  | "DEDUCTIVE" => some .deductive
-  | "HYBRID_PATHOLOGY" => some .hybridPathology
+  | "FORMAL_PROOF" => some .formalProof
+  | "EMPIRICAL" => some .empirical
   | _ => none
 
 def parseExecutedValue : String → Option Bool
@@ -93,13 +96,18 @@ def parseRepairRoundsValue : String → Option Nat
   | "3/3" => some 3
   | _ => none
 
+def parseEarlyStopValue : String → Option EarlyStopReason
+  | "PROVED_IMPOSSIBLE" => some .provedImpossible
+  | "EXTERNAL_BLOCKER" => some .externalBlocker
+  | _ => none
+
 def ValidHeader (input : String) (hdr : Header) : Prop :=
   ∃ (body tail : List String) (kvs : List (String × String))
       (statusStr modeStr execStr obStr repStr : String),
     splitLines input = "```yaml" :: body ++ "```" :: tail ∧
     "```" ∉ body ∧
     body.map splitKeyValue = kvs.map some ∧
-    (∀ kv ∈ kvs, kv.1 ∈ requiredHeaderKeys) ∧
+    (∀ kv ∈ kvs, kv.1 ∈ allowedHeaderKeys) ∧
     (kvs.map Prod.fst).Nodup ∧
     (∀ k ∈ requiredHeaderKeys, k ∈ kvs.map Prod.fst) ∧
     ("STATUS", statusStr) ∈ kvs ∧ parseStatusValue statusStr = some hdr.status ∧
@@ -110,7 +118,10 @@ def ValidHeader (input : String) (hdr : Header) : Prop :=
     ("OBLIGATIONS_DISCHARGED", obStr) ∈ kvs ∧
       parseObligationsValue obStr = some hdr.obligationsDischarged ∧
     ("REPAIR_ROUNDS_USED", repStr) ∈ kvs ∧
-      parseRepairRoundsValue repStr = some hdr.repairRoundsUsed
+      parseRepairRoundsValue repStr = some hdr.repairRoundsUsed ∧
+    (("EARLY_STOP" ∉ kvs.map Prod.fst ∧ hdr.earlyStop = none) ∨
+      (∃ esStr es, ("EARLY_STOP", esStr) ∈ kvs ∧
+        parseEarlyStopValue esStr = some es ∧ hdr.earlyStop = some es))
 
 inductive HeaderRefusal (input : String) : HeaderError → Prop where
   | missingOpeningFence :
@@ -131,7 +142,7 @@ inductive HeaderRefusal (input : String) : HeaderError → Prop where
       "```" ∉ body →
       line ∈ body →
       splitKeyValue line = some (k, v) →
-      k ∉ requiredHeaderKeys →
+      k ∉ allowedHeaderKeys →
       HeaderRefusal input (.unknownKey k)
   | duplicateKey {body tail k} :
       splitLines input = "```yaml" :: body ++ "```" :: tail →
@@ -187,6 +198,12 @@ inductive HeaderRefusal (input : String) : HeaderError → Prop where
       ("REPAIR_ROUNDS_USED", v) ∈ body.filterMap splitKeyValue →
       parseRepairRoundsValue v = none →
       HeaderRefusal input (.invalidRepairRoundsUsed v)
+  | invalidEarlyStop {body tail v} :
+      splitLines input = "```yaml" :: body ++ "```" :: tail →
+      "```" ∉ body →
+      ("EARLY_STOP", v) ∈ body.filterMap splitKeyValue →
+      parseEarlyStopValue v = none →
+      HeaderRefusal input (.invalidEarlyStop v)
 
 def parseHeaderRecord : IntentRecord ParseHeaderFn where
   shape := .function _ _
@@ -233,6 +250,7 @@ def parseSectionKind? : String → Option SectionKind
   | "Global Limits" => some .globalLimits
   | "Falsification Protocol" => some .falsificationProtocol
   | "Fail-Closed Diagnosis" => some .failClosedDiagnosis
+  | "Iteration Log" => some .iterationLog
   | _ => none
 
 def annotateFences : Option Nat → List String → List (Option Nat × String) × Option Nat
@@ -306,14 +324,15 @@ def IsNoneTooling (s : String) : Prop :=
 def RequiredSection (h : Header) : SectionKind → Prop
   | .framework => True
   | .executionEvidence => h.executed = true ∨ h.status = .verified
-  | .codePremiseChecks => h.mode = .hybridPathology
-  | .minimality => h.status = .verified ∨ h.mode = .hybridPathology
+  | .codePremiseChecks => h.mode = .empirical
+  | .minimality => h.status = .verified ∨ h.mode = .empirical
   | .localRigidity => h.status = .verified
-  | .novelReach => h.status = .verified ∨ h.mode = .hybridPathology
+  | .novelReach => h.status = .verified ∨ h.mode = .empirical
   | .trustedComputingBase => True
   | .globalLimits => True
   | .falsificationProtocol => True
   | .failClosedDiagnosis => h.status = .partial_ ∨ h.status = .failed
+  | .iterationLog => h.repairRoundsUsed > 0 ∨ h.status ≠ .verified
 
 def ValidReport (r : Report) : Prop :=
   r.header.obligationsDischarged ≤ 5 ∧
@@ -324,6 +343,9 @@ def ValidReport (r : Report) : Prop :=
     r.header.executed = true ∧ ¬ IsNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5) ∧
   (r.header.status = .partial_ ∨ r.header.status = .failed →
     r.header.obligationsDischarged < 5) ∧
+  (r.header.status = .verified → r.header.earlyStop = none) ∧
+  (r.header.mode = .formalProof ∧ r.header.executed = true ∧ r.header.status ≠ .verified →
+    r.header.repairRoundsUsed = 3 ∨ r.header.earlyStop.isSome = true) ∧
   (r.sections.map (·.kind)).Nodup ∧
   (∀ s ∈ r.sections, HasNonWhitespace s.body) ∧
   (∀ k, RequiredSection r.header k → k ∈ r.sections.map (·.kind))
@@ -358,6 +380,17 @@ inductive ValidationRefusal (r : Report) : ValidationError → Prop where
       (r.header.status = .partial_ ∨ r.header.status = .failed) →
       r.header.obligationsDischarged = 5 →
       ValidationRefusal r (.nonVerifiedFullObligations r.header.status)
+  | earlyStopOnVerified :
+      r.header.status = .verified →
+      r.header.earlyStop ≠ none →
+      ValidationRefusal r .earlyStopOnVerified
+  | prematureFormalProofExit :
+      r.header.mode = .formalProof →
+      r.header.executed = true →
+      r.header.status ≠ .verified →
+      r.header.repairRoundsUsed ≠ 3 →
+      r.header.earlyStop = none →
+      ValidationRefusal r .prematureFormalProofExit
   | duplicateSection {k} :
       (r.sections.map (·.kind)).count k ≥ 2 →
       ValidationRefusal r (.duplicateSection k)

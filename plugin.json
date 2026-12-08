@@ -7,8 +7,8 @@
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Verify a mission-critical explanation using the Hard-to-Vary 5-obligation protocol",
-    "Run a Mode-B hybrid forensic pathology audit with held-out O_novel checks and Halpern-Pearl minimality",
-    "Validate an explanation report with hard-to-vary check and audit its Trusted Computing Base"
+    "Run a Mode-B Empirical validation audit with held-out O_novel checks and Halpern-Pearl minimality",
+    "Validate an explanation report with hard-to-vary audit and inspect its Trusted Computing Base"
   ],
   "author": {
     "name": "Richard Beauchamp",

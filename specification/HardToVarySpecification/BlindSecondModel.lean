@@ -142,8 +142,8 @@ namespace ParseHeaderIntent
   | _ => none
 
 @[expose] def parseModeWithTokens (tokDed tokHyb val : String) : Option HardToVary.Mode :=
-  if val == tokDed then some .deductive
-  else if val == tokHyb then some .hybridPathology
+  if val == tokDed then some .formalProof
+  else if val == tokHyb then some .empirical
   else none
 
 @[expose] def validModeToken (tok : String) : Prop :=
@@ -165,7 +165,8 @@ namespace ParseHeaderIntent
   (∃ v, hasEntry entries "OBLIGATIONS_DISCHARGED" v ∧
     parseObligationsValue v = some h.obligationsDischarged) ∧
   (∃ v, hasEntry entries "REPAIR_ROUNDS_USED" v ∧
-    parseRepairRoundsValue v = some h.repairRoundsUsed)
+    parseRepairRoundsValue v = some h.repairRoundsUsed) ∧
+  h.earlyStop = none
 
 @[expose] def hasOpeningYamlFence (s : String) : Prop :=
   ∃ rest, linesAfterOpeningFence s = some rest
@@ -184,7 +185,7 @@ namespace ParseHeaderIntent
     extractClosedHeaderBody s = some body ∧
     validBaseEntries body h ∧
     ¬ hasKey (parsedEntries body) "MODE" ∧
-    h.mode = .deductive
+    h.mode = .formalProof
 
 @[expose] def validHeaderWithMode (tokDed tokHyb : String) (s : String) (h : HardToVary.Header) : Prop :=
   ∃ body val,
@@ -204,7 +205,7 @@ namespace ParseHeaderIntent
   ∃ body,
     extractClosedHeaderBody s = some body ∧
     validBaseEntries body h ∧
-    (¬ hasKey (parsedEntries body) "MODE" → h.mode = .deductive)
+    (¬ hasKey (parsedEntries body) "MODE" → h.mode = .formalProof)
 
 @[expose] def malformedLineWitness (s : String) (badLine : String) : Prop :=
   ∃ body raw,
@@ -892,14 +893,15 @@ namespace ValidateReportIntent
 @[expose] def requiresSection (header : HardToVary.Header) : HardToVary.SectionKind → Prop
   | .framework => True
   | .executionEvidence => header.executed = true
-  | .codePremiseChecks => header.mode = .hybridPathology
+  | .codePremiseChecks => header.mode = .empirical
   | .minimality => True
-  | .localRigidity => header.mode = .deductive
+  | .localRigidity => header.mode = .formalProof
   | .novelReach => True
   | .trustedComputingBase => True
   | .globalLimits => True
   | .falsificationProtocol => True
   | .failClosedDiagnosis => header.status ≠ .verified
+  | .iterationLog => False
 
 @[expose] def errorWitnessesFault (r : HardToVary.Report) : HardToVary.ValidationError → Prop
   | .obligationsOutOfRange count =>
@@ -918,6 +920,8 @@ namespace ValidateReportIntent
       r.header.status = .verified ∧ r.header.obligationsDischarged = count ∧ count < 5
   | .nonVerifiedFullObligations status =>
       r.header.status = status ∧ status ≠ .verified ∧ r.header.obligationsDischarged = 5
+  | .earlyStopOnVerified => False
+  | .prematureFormalProofExit => False
   | .duplicateSection kind =>
       hasDuplicateSection r.sections kind
   | .emptySectionBody kind =>
@@ -980,13 +984,13 @@ namespace ValidateReportIntent
             ∀ r, r.header.executed = true → ¬ hasSection r.sections .executionEvidence → isRejected (validateReport r) },
         { name := "requires code premise checks section in hybrid pathology mode"
           holds := fun validateReport =>
-            ∀ r, r.header.mode = .hybridPathology → ¬ hasSection r.sections .codePremiseChecks → isRejected (validateReport r) },
+            ∀ r, r.header.mode = .empirical → ¬ hasSection r.sections .codePremiseChecks → isRejected (validateReport r) },
         { name := "requires minimality section"
           holds := fun validateReport =>
             ∀ r, ¬ hasSection r.sections .minimality → isRejected (validateReport r) },
         { name := "requires local rigidity section in deductive mode"
           holds := fun validateReport =>
-            ∀ r, r.header.mode = .deductive → ¬ hasSection r.sections .localRigidity → isRejected (validateReport r) },
+            ∀ r, r.header.mode = .formalProof → ¬ hasSection r.sections .localRigidity → isRejected (validateReport r) },
         { name := "requires novel reach section"
           holds := fun validateReport =>
             ∀ r, ¬ hasSection r.sections .novelReach → isRejected (validateReport r) },
