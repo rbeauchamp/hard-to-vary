@@ -954,6 +954,15 @@ theorem validateReport_of_template (hdr : Header) (secs : List (SectionKind × S
     expectedTemplateSections_map_kind, hdup,
     checkSectionBodies_expectedTemplateSections secs hsecsPlain, hreq]
 
+theorem auditReport_of_parts (input : String) (hdr : Header) (secs : List Section)
+    (hhdr : HardToVary.Header.parseHeader input = .ok hdr)
+    (hsecs : HardToVary.Sections.parseSections input = .ok secs)
+    (hval : validateReport { header := hdr, sections := secs } = .ok ()) :
+    auditReport input = .ok { header := hdr, sections := secs } := by
+  unfold auditReport
+  rw [hhdr, hsecs]
+  simp only [hval]
+
 theorem formalProofTemplate_valid :
     auditReport formalProofTemplate =
       .ok { header := formalProofTemplateHeader
@@ -988,10 +997,8 @@ theorem formalProofTemplate_valid :
     validateReport_of_template formalProofTemplateHeader formalProofTemplateSections
       formalProofTemplateSections_plain
       (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  unfold auditReport
-  rw [hhdr, hsecs]
-  dsimp only
-  rw [hval]
+  exact auditReport_of_parts formalProofTemplate formalProofTemplateHeader
+    (expectedTemplateSections formalProofTemplateSections) hhdr hsecs hval
 
 theorem empiricalTemplate_valid :
     auditReport empiricalTemplate =
@@ -1027,9 +1034,7 @@ theorem empiricalTemplate_valid :
     validateReport_of_template empiricalTemplateHeader empiricalTemplateSections
       empiricalTemplateSections_plain
       (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  unfold auditReport
-  rw [hhdr, hsecs]
-  dsimp only
-  rw [hval]
+  exact auditReport_of_parts empiricalTemplate empiricalTemplateHeader
+    (expectedTemplateSections empiricalTemplateSections) hhdr hsecs hval
 
 end HardToVary.CLI
