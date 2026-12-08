@@ -6,7 +6,7 @@ This document defines how `hard-to-vary` is maintained, how decisions are made, 
 
 `hard-to-vary` is an Antigravity plugin and Lean-first verification toolset for auditing mission-critical explanations against formal logic, causal testing, and unseen-case prediction; see [README.md](README.md) for the plain-English overview and [SPEC.md](SPEC.md) for the normative specification.
 
-All changes must preserve the repository's core invariants documented in [README.md](README.md), [SPEC.md](SPEC.md), and [CONTRIBUTING.md](CONTRIBUTING.md):
+All changes must preserve the repository's core invariants documented in [SPEC.md](SPEC.md) and [CONTRIBUTING.md](CONTRIBUTING.md):
 
 - **Lean-first formal core (`test_policy: forbid`):** Pure decision logic lives in `HardToVaryCore` with machine-checked Lean 4 proofs, `regula` (`standard-logical`) linting, `lean-no-comments` (`0` Lean comments across root and `specification/`), and isolated `lean-intent` specifications (`specification/`).
 - **Zero Python in the shipped package:** The shipped library, CLI, and Antigravity plugin use Lean 4 and POSIX `sh` only; Python, Z3, or C/Rust stay strictly external as optional subject-domain tools during Mode-B empirical analyses.
