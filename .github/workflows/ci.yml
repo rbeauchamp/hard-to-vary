@@ -50,38 +50,6 @@ jobs:
       - name: Install Lean from lean-toolchain with SHA-256 verification
         uses: ./.github/actions/install-lean
 
-      - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
-        shell: bash
-        run: |
-          set -euo pipefail
-          NC_VER="v0.5.0"
-          OS="$(uname -s)"
-          ARCH="$(uname -m)"
-          if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
-            NC_ASSET="no-comments-linux-x86_64"
-            NC_SHA="25997584fac09d29dfc7c7cd693a31df72cea6d7ebb000dafc60ad04b7b9ca18"
-          elif [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
-            NC_ASSET="no-comments-darwin-arm64"
-            NC_SHA="9ed77cb8c9d4eed400f7b48bb5dba95b2b12a1230e54701ca23a4dcc86d1ba96"
-          else
-            echo "Unsupported runner platform: ${OS}/${ARCH}" >&2
-            exit 1
-          fi
-          NC_BIN="${RUNNER_TEMP}/no-comments"
-          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 2 --retry-delay 2 \
-            -o "$NC_BIN" \
-            "https://github.com/rbeauchamp/lean-no-comments/releases/download/${NC_VER}/${NC_ASSET}"
-          if command -v sha256sum >/dev/null 2>&1; then
-            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | sha256sum --check --strict
-          else
-            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | shasum -a 256 -c -
-          fi
-          chmod 0755 "$NC_BIN"
-          "$NC_BIN" check --base-ref origin/main
-          INV_OUT="$("$NC_BIN" inventory)"
-          echo "$INV_OUT"
-          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
-
       - name: Build HardToVaryCore, run Regula lint, and build HardToVaryCLI
         timeout-minutes: 15
         shell: bash
@@ -110,3 +78,35 @@ jobs:
           env -u REGULA_FULL lake lint
           lake build --wfail spec-check
           lake exe spec-check
+
+      - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
+        shell: bash
+        run: |
+          set -euo pipefail
+          NC_VER="v0.5.0"
+          OS="$(uname -s)"
+          ARCH="$(uname -m)"
+          if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+            NC_ASSET="no-comments-linux-x86_64"
+            NC_SHA="25997584fac09d29dfc7c7cd693a31df72cea6d7ebb000dafc60ad04b7b9ca18"
+          elif [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+            NC_ASSET="no-comments-darwin-arm64"
+            NC_SHA="9ed77cb8c9d4eed400f7b48bb5dba95b2b12a1230e54701ca23a4dcc86d1ba96"
+          else
+            echo "Unsupported runner platform: ${OS}/${ARCH}" >&2
+            exit 1
+          fi
+          NC_BIN="${RUNNER_TEMP}/no-comments"
+          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 2 --retry-delay 2 \
+            -o "$NC_BIN" \
+            "https://github.com/rbeauchamp/lean-no-comments/releases/download/${NC_VER}/${NC_ASSET}"
+          if [ "$OS" = "Linux" ]; then
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | sha256sum --check --strict
+          else
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | shasum -a 256 -c -
+          fi
+          chmod 0755 "$NC_BIN"
+          "$NC_BIN" check --base-ref origin/main
+          INV_OUT="$("$NC_BIN" inventory)"
+          echo "$INV_OUT"
+          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
