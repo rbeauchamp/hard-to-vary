@@ -53,6 +53,8 @@ if [ -n "$TARGET" ] && [ -f "$REPO_ROOT/scripts/release-checksums.txt" ] && comm
         cp "$TMP_DIR/hard-to-vary" "$CACHED_BIN.tmp.$$"
         chmod 0755 "$CACHED_BIN.tmp.$$"
         mv "$CACHED_BIN.tmp.$$" "$CACHED_BIN"
+        rm -rf -- "$TMP_DIR"
+        trap - EXIT HUP INT TERM
         exec "$CACHED_BIN" "$@"
       fi
     fi

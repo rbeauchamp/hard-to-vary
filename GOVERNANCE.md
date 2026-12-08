@@ -19,11 +19,11 @@ All changes must preserve the repository's core invariants documented in [README
 
 ## Decision-Making
 
-- **Routine fixes, proof improvements, and documentation:** Reviewed via pull request against all required CI checks (`lake build --wfail`, `regula`, `specification/` `spec-check`, `no-comments check`, `agy plugin validate --strict`, and CodeQL).
+- **Routine fixes, proof improvements, and documentation:** Reviewed via pull request against all required checks (`lake build --wfail`, `regula`, `specification/` `spec-check`, `no-comments check`, plugin hygiene / local `agy plugin validate --strict`, and CodeQL).
 - **Specification changes, new modes, or breaking CLI/schema changes:** Open a GitHub Issue first to align on intent before writing code, following the `intent-first` workflow (`specification/`).
 - **Security and soundness vulnerabilities:** Handled privately under [SECURITY.md](SECURITY.md) until a fix is published.
 
 ## Branch Protection and Release Authority
 
 - **`main` branch protection:** Enforces GPG-signed commits, linear squash-only history, no force-pushes or deletions, resolved review threads, stale-review dismissal, strict up-to-date required status checks, and CodeQL scanning.
-- **Release publication:** Releases follow [Semantic Versioning](https://semver.org/) from GPG-signed `v*` tags on `main`, protected by the `release-tags` tag ruleset and published via [`.github/workflows/release.yml`](.github/workflows/release.yml) with reproducible macOS ARM64 and Linux x86_64 binaries, `SHA256SUMS.txt`, and build provenance attestations.
+- **Release publication:** Releases follow [Semantic Versioning](https://semver.org/) from GPG-signed `v*` tags on `main`, protected by the `release-tags` tag ruleset and published via [`.github/workflows/release.yml`](.github/workflows/release.yml) with macOS ARM64 (`darwin-arm64`) and Linux x86_64 (`linux-x86_64`) binaries, a plugin archive, `SHA256SUMS.txt`, and build provenance attestations.

@@ -7,7 +7,7 @@ Need help installing the `hard-to-vary` Antigravity plugin, building the Lean 4 
 ## Before Opening an Issue
 
 1. **Installation and upgrades:** Check [README.md](README.md#quick-install-1-step) for the one-step Antigravity install (`agy plugin install https://github.com/rbeauchamp/hard-to-vary`), manual update command, and Lean 4 build instructions.
-2. **Protocol and mode selection:** Check [SPEC.md](SPEC.md) to verify whether your domain belongs in **Mode A (`DEDUCTIVE`)** or **Mode B (`HYBRID_PATHOLOGY`)** and confirm all mandatory YAML header keys and report headings.
+2. **Protocol and mode selection:** Check [SPEC.md](SPEC.md) to verify whether your domain belongs in **Mode A (`FORMAL_PROOF`)** or **Mode B (`EMPIRICAL`)** and confirm all mandatory YAML header keys and report headings.
 3. **Validator errors:** Run `./scripts/hard-to-vary.sh check <report.md>` (or `lake exe hard-to-vary check <report.md>`) and read the fail-closed diagnostic output—each error names the exact missing field, range bound, or structural obligation.
 4. **Plugin validation:** Run `agy plugin validate --strict .` to verify plugin structure.
 

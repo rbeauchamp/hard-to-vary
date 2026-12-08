@@ -1,0 +1,47 @@
+# `HardToVarySpecification` (Isolated `intent-first` Sub-Package)
+
+This directory is a standalone Lake package (`hard_to_vary_specification`) enforcing the **Option A1** package-isolation boundary for `rbeauchamp/hard-to-vary`:
+
+- **Root package (`HardToVaryCore`, `HardToVary`, `HardToVaryCLI`, `hard-to-vary`):** Depends only on Lean `v4.36.0` stdlib (plus `regula` as its lint driver). Zero `lean-intent` dependency weight ships in the library or binary.
+- **Specification sub-package (`HardToVarySpecification`, `spec-check`):** Imports `lean-intent` (`v0.5.0`), `regula` (`v0.17.4`), and the parent `hard-to-vary` package (`path = ".."`) to state intent records independently of implementations, prove Step 2 adequacy, prove Step 3 bidirectional blind comparisons, record Step 4 owner confirmation (`OwnersLog`), prove Step 5 refinement of the real executing functions, and verify compiled IR reachability (`Execution.Read.checkStrict`).
+
+## Verification Gate
+
+From the repository root, build the root library and executable first, then verify the isolated specification package:
+
+```sh
+lake build --wfail
+env -u REGULA_FULL lake lint
+lake build --wfail HardToVaryCLI
+lake build --wfail hard-to-vary
+(
+  cd specification
+  lake build --wfail
+  env -u REGULA_FULL lake lint
+  lake build --wfail spec-check
+  lake exe spec-check
+)
+```
+
+`spec-check` checks all seven `lean-intent` verification surfaces with zero findings:
+
+1. **Cone independence (`Cone.requireIndependent`):** Excludes all `49` implementation declarations in `HardToVary.{Header,Sections,Validate}` from the definition cone of all `3` specification records.
+2. **CodeAudit scan (`CodeAudit.requireCodes`):** Scans `HardToVarySpecification.*` for `Verdicts`/`WitnessVerdicts` targets (`0` targets because the three deliverables use composite `HardToVary` types to keep `lean-intent` out of `HardToVaryCore`, backed by explicit `*_interim_const_fails`, `*_extraTest_attack_fails`, `*_refuseGood_attack_fails`, and per-input `OPair` theorems).
+3. **Owner confirmation (`Confirmation.Read.check`):** Validates `HardToVarySpecification.OwnersLog.hardToVaryOwnersLog` with `9` counted direct owner answers (`@rbeauchamp`, all `confirmed`, all source-recorded).
+4. **Implementation registration (`Implementation.Read.check`):** Confirms all `3` deliverables are implemented (`0` awaiting).
+5. **Required obligations (`Required.Read.check`):** Audits all `91` required theorems across the `3` deliverables (`O2`, `O2Run`, `O3`, `O4`, `O5`, `not_o5_eq`, bidirectional `BlindComparison.records`, `OPair`, attack theorems, healthy-owed/both-models/reason-classified, owner consequences, and refinement theorems) with `0` deferred `O2Run`, `0` `.cases` comparisons, and `0` unproved comparison directions.
+6. **Strict execution reachability (`Execution.Read.checkStrict`):** Verifies all `3` proved implementations (`HardToVary.Header.parseHeader`, `HardToVary.Sections.parseSections`, `HardToVary.Validate.validateReport`, marked `@[noinline]`) are reached in compiled IR of the `hard-to-vary` executable.
+7. **Axiom audit:** Verifies all `830` `HardToVarySpecification.*` declarations and all built specification modules depend solely on `[propext, Classical.choice, Quot.sound]` with zero `sorry`, custom axioms, or `opaque` declarations.
+
+## Deliverables & Refinement Table
+
+| Specification Record | Executing Implementation | Freedom (`O5`) | Refinement Theorem |
+|---|---|---|---|
+| `HardToVarySpecification.Records.parseHeaderRecord` | `HardToVary.Header.parseHeader` | `ParseHeaderFreedom` (unique `.ok Header`, any grounded `HeaderRefusal` on invalid input) | `HardToVarySpecification.Refinement.parseHeader_refines` |
+| `HardToVarySpecification.Records.parseSectionsRecord` | `HardToVary.Sections.parseSections` | `ParseSectionsFreedom` (unique `.ok (List Section)`, any grounded `SectionsRefusal` on invalid input) | `HardToVarySpecification.Refinement.parseSections_refines` |
+| `HardToVarySpecification.Records.validateReportRecord` | `HardToVary.Validate.validateReport` | `ValidateReportFreedom` (unique `.ok ()`, any grounded `ValidationRefusal` on invalid input) | `HardToVarySpecification.Refinement.validateReport_refines` |
+
+## Additional Records
+
+- [confirmation.md](confirmation.md): Owner confirmation record (`2026-12-08`), Fork 1/2 decisions, bounded-iteration anti-quitting amendment, and TCB boundary.
+- [comparison-notes.md](comparison-notes.md): Independent Step 3 blind second-model integration and bidirectional separation theorems.

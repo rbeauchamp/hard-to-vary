@@ -1,0 +1,35 @@
+name = "hard-to-vary"
+defaultTargets = ["HardToVaryCore", "HardToVary"]
+lintDriver = "regula/lint"
+lintDriverArgs = ["standard-logical"]
+
+[[require]]
+name = "regula"
+git = "https://github.com/rbeauchamp/regula"
+rev = "v0.17.4"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.redundantVisibility = true
+linter.omit = true
+linter.extra.dupNamespace = true
+linter.extra.unnecessarySeqFocus = true
+linter.extra.unreachableTactic = true
+
+[[lean_lib]]
+name = "HardToVaryCore"
+roots = ["HardToVary.Types", "HardToVary.Obligations", "HardToVary.Header", "HardToVary.Sections", "HardToVary.Validate"]
+
+[[lean_lib]]
+name = "HardToVary"
+roots = ["HardToVary"]
+
+[[lean_lib]]
+name = "HardToVaryCLI"
+roots = ["HardToVary.History", "HardToVary.CLI"]
+
+[[lean_exe]]
+name = "hard-to-vary"
+root = "HardToVary.Main"

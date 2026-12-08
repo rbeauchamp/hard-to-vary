@@ -32,24 +32,25 @@ jobs:
             git fetch --no-tags origin main:refs/remotes/origin/main
           fi
 
-      - name: Verify shell launcher and plugin metadata
+      - name: Verify shell launcher, plugin metadata, and zero-Python invariant
         shell: bash
         run: |
           set -euo pipefail
           sh -n scripts/hard-to-vary.sh
-          shellcheck scripts/hard-to-vary.sh
+          if [ "$(uname -s)" = "Linux" ] || command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/hard-to-vary.sh
+          fi
           jq empty plugin.json .no-comments.json comment-ratchet.json
           test ! -e AGENTS.md
           test -f skills/verify-explanation/SKILL.md
           test -f rules/AGENTS.md
           test -f assets/logo.svg
+          test -z "$(git ls-files '*.py')"
 
       - name: Install Lean from lean-toolchain with SHA-256 verification
-        if: ${{ hashFiles('lakefile.toml') != '' }}
         uses: ./.github/actions/install-lean
 
       - name: Build HardToVaryCore, run Regula lint, and build HardToVaryCLI
-        if: ${{ hashFiles('lakefile.toml') != '' }}
         timeout-minutes: 15
         shell: bash
         run: |
@@ -59,8 +60,15 @@ jobs:
           lake build --wfail HardToVaryCLI
           lake build --wfail hard-to-vary
 
+      - name: Validate shipped example reports with hard-to-vary
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="./.lake/build/bin/hard-to-vary"
+          "$BIN" check --no-record examples/formal-proof/report.md
+          "$BIN" check --no-record examples/empirical/report.md
+
       - name: Build and verify isolated specification sub-package
-        if: ${{ hashFiles('specification/lakefile.toml') != '' }}
         timeout-minutes: 15
         shell: bash
         run: |
@@ -70,3 +78,35 @@ jobs:
           env -u REGULA_FULL lake lint
           lake build --wfail spec-check
           lake exe spec-check
+
+      - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
+        shell: bash
+        run: |
+          set -euo pipefail
+          NC_VER="v0.5.0"
+          OS="$(uname -s)"
+          ARCH="$(uname -m)"
+          if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+            NC_ASSET="no-comments-linux-x86_64"
+            NC_SHA="25997584fac09d29dfc7c7cd693a31df72cea6d7ebb000dafc60ad04b7b9ca18"
+          elif [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+            NC_ASSET="no-comments-darwin-arm64"
+            NC_SHA="9ed77cb8c9d4eed400f7b48bb5dba95b2b12a1230e54701ca23a4dcc86d1ba96"
+          else
+            echo "Unsupported runner platform: ${OS}/${ARCH}" >&2
+            exit 1
+          fi
+          NC_BIN="${RUNNER_TEMP}/no-comments"
+          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 2 --retry-delay 2 \
+            -o "$NC_BIN" \
+            "https://github.com/rbeauchamp/lean-no-comments/releases/download/${NC_VER}/${NC_ASSET}"
+          if [ "$OS" = "Linux" ]; then
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | sha256sum --check --strict
+          else
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | shasum -a 256 -c -
+          fi
+          chmod 0755 "$NC_BIN"
+          "$NC_BIN" check --base-ref origin/main
+          INV_OUT="$("$NC_BIN" inventory)"
+          echo "$INV_OUT"
+          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"

@@ -1,0 +1,276 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-release-binaries:
+    name: Build Release Binary (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x86_64
+          - os: macos-latest
+            target: darwin-arm64
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify tagged commit, SemVer parity, and main ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          TAG="${GITHUB_REF_NAME:-}"
+          if [ "${GITHUB_REF_TYPE:-}" != "tag" ] || [ -z "${GITHUB_SHA:-}" ] || [ "$HEAD_SHA" != "${GITHUB_SHA}" ]; then
+            echo "Expected tag checkout at ${GITHUB_SHA:-<unset>}, got ref_type=${GITHUB_REF_TYPE:-<unset>} HEAD=${HEAD_SHA}" >&2
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected canonical SemVer tag v<MAJOR.MINOR.PATCH>, got ${TAG}" >&2
+            exit 1
+          fi
+          EXPECTED_VER="${TAG#v}"
+          PLUGIN_VER="$(jq -r '.version' plugin.json)"
+          if [ "$PLUGIN_VER" != "$EXPECTED_VER" ]; then
+            echo "plugin.json version '${PLUGIN_VER}' does not match tag '${EXPECTED_VER}'" >&2
+            exit 1
+          fi
+          CLI_VER="$(sed -n 's/^def toolVersion : String := "\([^"]*\)"$/\1/p' HardToVary/CLI.lean)"
+          if [ "$CLI_VER" != "$EXPECTED_VER" ]; then
+            echo "HardToVary/CLI.lean toolVersion '${CLI_VER}' does not match tag '${EXPECTED_VER}'" >&2
+            exit 1
+          fi
+          if ! git rev-parse --verify --quiet 'origin/main^{commit}'; then
+            git fetch --no-tags origin main:refs/remotes/origin/main
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "Tagged commit ${HEAD_SHA} is not an ancestor of origin/main" >&2
+            exit 1
+          fi
+          ARCH="$(uname -m)"
+          if [ "${{ matrix.target }}" = "darwin-arm64" ] && [ "$ARCH" != "arm64" ]; then
+            echo "Expected arm64 runner for darwin-arm64, got ${ARCH}" >&2
+            exit 1
+          fi
+          if [ "${{ matrix.target }}" = "linux-x86_64" ] && [ "$ARCH" != "x86_64" ]; then
+            echo "Expected x86_64 runner for linux-x86_64, got ${ARCH}" >&2
+            exit 1
+          fi
+          test -z "$(git ls-files '*.py')"
+          sh -n scripts/hard-to-vary.sh
+          if [ "$(uname -s)" = "Linux" ] || command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/hard-to-vary.sh
+          fi
+
+      - name: Install Lean from lean-toolchain with SHA-256 verification
+        uses: ./.github/actions/install-lean
+
+      - name: Build, lint, verify specification, and validate release artifacts
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake build --wfail
+          env -u REGULA_FULL lake lint
+          lake build --wfail HardToVaryCLI
+          lake build --wfail hard-to-vary
+          EXPECTED_VER="${GITHUB_REF_NAME#v}"
+          BIN="./.lake/build/bin/hard-to-vary"
+          VER_OUT="$("$BIN" --version)"
+          echo "$VER_OUT"
+          if [[ "$VER_OUT" != "hard-to-vary ${EXPECTED_VER} (Lean "*")" ]]; then
+            echo "Binary --version '${VER_OUT}' does not match tag '${EXPECTED_VER}'" >&2
+            exit 1
+          fi
+          "$BIN" check --no-record examples/formal-proof/report.md
+          "$BIN" check --no-record examples/empirical/report.md
+          (
+            cd specification
+            lake build --wfail
+            env -u REGULA_FULL lake lint
+            lake build --wfail spec-check
+            lake exe spec-check
+          )
+
+      - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
+        shell: bash
+        run: |
+          set -euo pipefail
+          NC_VER="v0.5.0"
+          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+            NC_ASSET="no-comments-linux-x86_64"
+            NC_SHA="25997584fac09d29dfc7c7cd693a31df72cea6d7ebb000dafc60ad04b7b9ca18"
+          else
+            NC_ASSET="no-comments-darwin-arm64"
+            NC_SHA="9ed77cb8c9d4eed400f7b48bb5dba95b2b12a1230e54701ca23a4dcc86d1ba96"
+          fi
+          NC_BIN="${RUNNER_TEMP}/no-comments"
+          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 2 --retry-delay 2 \
+            -o "$NC_BIN" \
+            "https://github.com/rbeauchamp/lean-no-comments/releases/download/${NC_VER}/${NC_ASSET}"
+          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | sha256sum --check --strict
+          else
+            printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | shasum -a 256 -c -
+          fi
+          chmod 0755 "$NC_BIN"
+          "$NC_BIN" check --base-ref origin/main
+          INV_OUT="$("$NC_BIN" inventory)"
+          echo "$INV_OUT"
+          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
+
+      - name: Package release binary tarball and SHA-256 checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ARCHIVE="hard-to-vary-${TAG}-${{ matrix.target }}.tar.gz"
+          STAGE="${RUNNER_TEMP}/stage-${{ matrix.target }}"
+          rm -rf "$STAGE" dist
+          mkdir -p "$STAGE" dist
+          cp .lake/build/bin/hard-to-vary "${STAGE}/hard-to-vary"
+          chmod 0755 "${STAGE}/hard-to-vary"
+          tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
+          (
+            cd dist
+            if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+              sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256"
+            else
+              shasum -a 256 "$ARCHIVE" > "${ARCHIVE}.sha256"
+            fi
+          )
+          cat "dist/${ARCHIVE}.sha256"
+
+      - name: Upload target artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-release-binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository at tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download binary release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify signed remote tag, build plugin archive, and generate SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-}"
+          if [ "${GITHUB_REF_TYPE:-}" != "tag" ] || [ -z "$TAG" ] || [ -z "${GITHUB_SHA:-}" ]; then
+            echo "Expected tag push with GITHUB_REF_NAME and GITHUB_SHA set" >&2
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected canonical SemVer tag v<MAJOR.MINOR.PATCH>, got ${TAG}" >&2
+            exit 1
+          fi
+          (
+            cd src
+            HEAD_SHA="$(git rev-parse HEAD)"
+            if [ "$HEAD_SHA" != "${GITHUB_SHA}" ]; then
+              echo "Checkout HEAD ${HEAD_SHA} != GITHUB_SHA ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+            EXPECTED_VER="${TAG#v}"
+            PLUGIN_VER="$(jq -r '.version' plugin.json)"
+            CLI_VER="$(sed -n 's/^def toolVersion : String := "\([^"]*\)"$/\1/p' HardToVary/CLI.lean)"
+            if [ "$PLUGIN_VER" != "$EXPECTED_VER" ] || [ "$CLI_VER" != "$EXPECTED_VER" ]; then
+              echo "Version parity mismatch: tag=${EXPECTED_VER} plugin=${PLUGIN_VER} cli=${CLI_VER}" >&2
+              exit 1
+            fi
+            ENCODED_TAG="$(jq -rn --arg tag "$TAG" '$tag | split("/") | map(@uri) | join("/")')"
+            REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${ENCODED_TAG}")"
+            REF_NAME="$(printf '%s' "$REF_JSON" | jq -r '.ref')"
+            OBJ_TYPE="$(printf '%s' "$REF_JSON" | jq -r '.object.type')"
+            OBJ_SHA="$(printf '%s' "$REF_JSON" | jq -r '.object.sha')"
+            if [ "$REF_NAME" != "refs/tags/${TAG}" ]; then
+              echo "Expected ref refs/tags/${TAG}, got ${REF_NAME}" >&2
+              exit 1
+            fi
+            if [ "$OBJ_TYPE" != "tag" ]; then
+              echo "Expected signed annotated tag object for ${TAG}, got ${OBJ_TYPE}:${OBJ_SHA}" >&2
+              exit 1
+            fi
+            TAG_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}")"
+            VERIFIED="$(printf '%s' "$TAG_JSON" | jq -r '.verification.verified')"
+            TARGET_TYPE="$(printf '%s' "$TAG_JSON" | jq -r '.object.type')"
+            TARGET_SHA="$(printf '%s' "$TAG_JSON" | jq -r '.object.sha')"
+            if [ "$VERIFIED" != "true" ] || [ "$TARGET_TYPE" != "commit" ] || [ "$TARGET_SHA" != "${GITHUB_SHA}" ]; then
+              echo "Remote tag ${TAG} is not a verified signature on commit ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+            PLUGIN_ARCHIVE="../release-assets/hard-to-vary-plugin-${TAG}.tar.gz"
+            git archive --format=tar.gz --prefix="hard-to-vary-${TAG}/" HEAD -- \
+              plugin.json README.md LICENSE SPEC.md assets rules skills scripts \
+              > "$PLUGIN_ARCHIVE"
+          )
+          (
+            cd release-assets
+            sha256sum -c "hard-to-vary-${TAG}-linux-x86_64.tar.gz.sha256"
+            sha256sum -c "hard-to-vary-${TAG}-darwin-arm64.tar.gz.sha256"
+            rm -f *.sha256
+            sha256sum \
+              "hard-to-vary-${TAG}-darwin-arm64.tar.gz" \
+              "hard-to-vary-${TAG}-linux-x86_64.tar.gz" \
+              "hard-to-vary-plugin-${TAG}.tar.gz" \
+              > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Attest SLSA build provenance for release archives
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-assets/*.tar.gz
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            "release-assets/hard-to-vary-${TAG}-darwin-arm64.tar.gz" \
+            "release-assets/hard-to-vary-${TAG}-linux-x86_64.tar.gz" \
+            "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" \
+            "release-assets/SHA256SUMS.txt" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag
