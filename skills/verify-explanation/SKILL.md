@@ -1,69 +1,63 @@
 ---
 name: verify-explanation
 description: >-
-  Synthesize and mechanically verify a hard-to-vary explanation (explanans H) for a mission-critical explanandum (O) across five obligations (Consistency, Adequacy, Minimality, Local Rigidity, Non-Trivial Reach) with explicit Mode A (Formal Proof — Verification) vs. Mode B (Empirical — Validation) routing and a fail-closed TCB/falsification gate. Load ONLY for mission-critical post-diagnostic scientific analyses, pre-formalization discovery clearance claims, trust-boundary/soundness/security root-cause analyses, or explicit /verify-explanation invocations. Do NOT load for routine code edits, trivial bugs, or ordinary PRs.
+  Synthesize and audit a hard-to-vary explanation (H) for a mission-critical failure, security flaw, or costly design claim (O) across five obligations (Consistency, Adequacy, Minimality, Local Rigidity, Non-Trivial Reach) with explicit FORMAL_PROOF (Verification) vs. EMPIRICAL (Validation) routing, competing-hypothesis separation, bounded 3-round repair, and a fail-closed TCB/falsification gate. Load ONLY for mission-critical production/system autopsies, trust-boundary/soundness/security root-cause analyses, costly architecture/pre-formalization claims, or explicit /verify-explanation invocations. Do NOT load for routine code edits, trivial bugs, or ordinary PRs.
 user-invocable: true
 ---
 
 # verify-explanation
 
-Synthesize a candidate explanation ($H$, the *explanans*) for a target **explanandum** ($O$), mechanically discharge its five **hard-to-vary** obligations to the greatest extent mathematically valid for the domain, and fail closed with an explicit Trusted Computing Base (TCB) and falsification protocol.
+Synthesize a candidate explanation ($H$) for a target **explanandum** ($O$), audit its five **hard-to-vary** obligations using the mathematical instruments valid for the domain, and fail closed with an explicit Trusted Computing Base (TCB) and falsification protocol. Normative definitions, report grammar, and CLI specifications live in [SPEC.md](../../SPEC.md).
 
 ## Step 0: Mission-Critical Gate & Mode Selection
 
-First verify that this task genuinely meets the mission-critical bar (post-diagnostic scientific autopsy, pre-formalization discovery/clearance package, trust-boundary/soundness/security RCA, or explicit user request). If not, do not run this heavy protocol.
+Confirm the task meets the mission-critical bar (production incident or complex system autopsy, trust-boundary/soundness/security RCA, costly architecture or pre-formalization discovery claim, or explicit `/verify-explanation`). If not, do not run this protocol.
 
-Extract context already present in the conversation or workspace (never ask the user to re-type it):
-- **Explanandum ($O$):** exact observations, formal traces, failure modes, or measurement tolerances.
-- **Background Context ($\Gamma$):** axioms, code semantics, domain laws, or prior assumptions.
+Extract context already in the conversation or workspace without asking the user to re-type it:
+- **Explanandum ($O$):** exact observations, logs, formal traces, failure symptoms, or tolerances.
+- **Background Context ($\Gamma$):** axioms, executing source code/commits, domain laws, or environment bounds.
 - **Observational vs. Theoretical Vocabulary ($\mathcal{L}_{\text{obs}}$ vs. $\mathcal{L}_{\text{theo}}$).**
 
-Then choose the **domain-matched mode** (never fake Mode A on a stochastic system via a toy surrogate):
+Select the domain-matched mode (never fake `FORMAL_PROOF` via a toy surrogate on an empirical system):
+- **`FORMAL_PROOF` (Verification):** Discrete, logical, parser, protocol, security, or specification systems where Lean 4 (`import HardToVary`), Z3, or TLA+ directly encodes the real semantics.
+- **`EMPIRICAL` (Validation):** Production services, distributed workloads, simulations, scientific experiments, noisy traces, or adaptive/learning agents where end-to-end solver deduction over the full system is invalid.
 
-- **Mode A (`FORMAL_PROOF` — Verification, "Did we build it right?"):** Discrete, logical, static-analysis, security, or formal-specification systems where Lean 4, Z3, or TLA+ directly encodes the real semantics. Prefer Lean 4 (`import HardToVary`) when working in a Lean repository; otherwise auto-select the strongest executable solver available locally.
-- **Mode B (`EMPIRICAL` — Validation, "Did we build the right thing / how does reality behave?"):** Stochastic, empirical, or long-horizon dynamical systems (such as continual-learning agents, large simulations, or physical traces). Explicitly forbid surrogate-model `VERIFIED 5/5` theater: machine-check code-level premises directly against real source, check Minimality via Halpern–Pearl $do$-interventions or subtractive double ablations, probe Local Rigidity via pre-registered perturbation sweeps, and verify Non-Trivial Reach ($O_{\text{novel}}$) on uninspected held-out observables.
+## Phase 1: Lock Baseline Facts & Competing Hypotheses
 
-## Phase 1: Lock the Explanatory Framework ($\mathcal{F}$)
+Before running experiments or proofs, lock the explanatory framework $\mathcal{F}$ (recording a content SHA-256 digest when written to disk) per `SPEC.md` §2–§3:
+1. Lock $\Gamma$, $O$, complexity metric $C(H)$, component removal ($\subsetneq$), and non-trivial perturbations ($\delta$).
+2. **Competing Rivals (Mandatory for `EMPIRICAL`):** State at least **two competing candidate hypotheses** ($H_1, H_2, \dots$) that could plausibly account for $O$ before inspecting held-out data or running ablations, so subsequent tests genuinely separate rivals rather than confirming a single narrative.
 
-Before proposing $H$, define and **lock** $\mathcal{F}$ (recording a content SHA-256 digest when written to disk):
-1. Split $\mathcal{L}_{\text{obs}}$ and $\mathcal{L}_{\text{theo}}$.
-2. Formalize $\Gamma$ (axioms, source files/commits, domain laws, tolerances).
-3. Encode $O \in \mathcal{L}_{\text{obs}}$.
-4. Fix hypothesis grammar $\mathcal{H}$ and syntactic complexity metric $C(H)$.
-5. Fix strict component removal ($\subsetneq$) and non-trivial local perturbation ($\delta$, excluding trivial gauge symmetries).
+**Immutability Rule:** Once locked, NEVER weaken $\Gamma$, drop observations from $O$, or trivialize $\delta$ to force a pass.
 
-**Immutability Rule:** Once locked, NEVER weaken $\Gamma$, drop observations from $O$, or trivialize $\delta$ to force $H$ to pass.
+## Phase 2: Check Code & Math Premises Directly Against Source First
 
-## Phase 2: Construct $H$ Under One Primary Formalism
+Before testing macro-level mechanisms, mechanically verify every local algebraic, constant, type, concurrency, or control-flow premise of your candidate hypotheses directly against the real executing source code or specification (Lean 4 lemmas, AST/static checks, or exact arithmetic — zero unverified hand math). Eliminate any hypothesis whose code premises are false.
 
-Select the single primary formalism best suited to $O$:
-- **Formal / Abductive XAI (AXp / CXp Duality):** Subset-minimal Abductive Explanation + dual Contrastive Explanations.
-- **Structural Causal Models (Halpern–Pearl):** $(\mathcal{U}, \mathcal{V}, \mathcal{F})$ with counterfactual sufficiency and minimality under $do$-interventions.
-- **Two-Part Compression (MDL):** Evaluate $C(H) + C(O \mid H)$ under the locked metric to rule out lookup-table memorization ($H := O$).
+## Phase 3: Discharge Obligations Using Domain-Matched Instruments
 
-## Phase 3: Discharge & Execute the Five Proof Obligations
+Execute real local checkers (`lean`, `z3`, `cvc5`, or domain diagnostics for `EMPIRICAL` investigations) and capture raw commands and outputs:
 
-Execute real local checkers (`lean`, `z3`, `cvc5`, C/Rust/Python scripts for Mode B domain checks) and capture raw `stdout`/`stderr`:
-
-1. **Consistency (Witness Model):** $\exists \mathcal{M},\ \mathcal{M} \models \Gamma \cup \{H\}$ (or machine-checked code-premise consistency in Mode B).
-2. **Adequacy (Entailment):** $\Gamma \cup \{H\} \vdash O$ (or code-grounded causal derivation in Mode B, separating proved code facts from dynamical projections).
-3. **Minimality (Zero Dead Weight):** $\forall H' \subsetneq H,\ \exists \mathcal{M}_{H'},\ \mathcal{M}_{H'} \models \Gamma \cup \{H', \neg O\}$ (Mode A countermodels; Mode B single-defect $do$-interventions or equal-budget subtractive ablations).
-4. **Local Rigidity (Hard to Vary):** $\forall H' \in \delta(H),\ \exists \mathcal{M}_{H'},\ \mathcal{M}_{H'} \models \Gamma \cup \{H', \neg O\}$ (Mode A countermodels; Mode B pre-registered perturbation sweeps & boundary-tightness checks flagging any surviving free parameter).
-5. **Non-Trivial Reach (Novelty):** $\exists O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$ entailed by $\Gamma \cup \{H\}$ and **not** entailed by $\Gamma \cup \{O\}$ without increasing $C(H)$ (Mode A countermodel for $\Gamma \cup \{O, \neg O_{\text{novel}}\}$; Mode B mandatory check of $O_{\text{novel}}$ on held-out uninspected observables or unseen out-of-family streams).
+- **In `FORMAL_PROOF` mode** (Formal Verification & AXp/CXp duality): Discharge all 5 obligations mechanically over exact semantics — witness model for $\Gamma \cup \{H\}$ (**Consistency**), kernel proof or `unsat` for $\Gamma \cup \{H\} \vdash O$ (**Adequacy**), countermodels for every strict sub-theory $H' \subsetneq H$ (**Minimality**), countermodels under non-trivial $\delta$-perturbations (**Local Rigidity**), and a novel consequence $O_{\text{novel}}$ entailed by $\Gamma \cup \{H\}$ but not $\Gamma \cup \{O\}$ (**Non-Trivial Reach**).
+- **In `EMPIRICAL` mode** (Halpern–Pearl SCMs, MDL/Identifiability & Rival-Splitting Testing):
+  - **Code Premise Checks & Adequacy:** Ground the causal mechanism in Phase 2 checked premises while separating checked facts from dynamical projections in the TCB.
+  - **Minimality:** Run controlled single-defect Halpern–Pearl $do$-interventions or equal-budget subtractive ablations verifying each retained component carries load and rules out memorization ($C(H) + C(O \mid H)$).
+  - **Local Rigidity:** Run pre-registered perturbation sweeps (parameter/load/scale ladders, precision parity, boundary checks) and flag any unidentifiable free parameter that survives perturbation.
+  - **Non-Trivial Reach ($O_{\text{novel}}$ — Mandatory):** Lock at least one sharp, quantitative prediction that **splits $H$ from the Phase 1 competing rivals**, and check it against uninspected held-out telemetry (zero retuning) or unseen environments.
 
 ### Mandatory Bounded Repair Loop (Max 3 Rounds)
 
 On any failing required check, you **MUST** iterate up to **3** bounded repair rounds (fixing proof tactics, syntax, or refining $H$) before emitting `PARTIAL` or `FAILED`. NEVER weaken $\Gamma$, drop observations from $O$, or neuter $\delta$.
 
 - **In `FORMAL_PROOF` mode:** An executed non-`VERIFIED` report is rejected fail-closed (`prematureFormalProofExit`) unless you either exhausted all `3/3` repair rounds or declared an explicit `EARLY_STOP: PROVED_IMPOSSIBLE` or `EARLY_STOP: EXTERNAL_BLOCKER` (never declare `EARLY_STOP` on `VERIFIED` reports).
-- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass, finish cleanly without fake extra loops; if any mandatory empirical check fails, likewise iterate up to `3` bounded repair rounds before giving up.
-- Whenever `REPAIR_ROUNDS_USED > 0` or `STATUS != VERIFIED`, record every round's change and verdict in `## Iteration Log`. If any obligation remains undischarged after Round 3 (or upon a valid `EARLY_STOP`), trigger the Fail-Closed Rule immediately.
+- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass, finish cleanly without fake extra loops; if any mandatory empirical check fails, likewise iterate up to `3` bounded repair rounds before halting.
+- Whenever `REPAIR_ROUNDS_USED > 0` or `STATUS != VERIFIED`, log every round's revision and verdict in `## Iteration Log`. If any obligation remains undischarged after Round 3 (or upon a valid `EARLY_STOP`), trigger the Fail-Closed Rule immediately.
 
-## Phase 4: Epistemic Boundary, Validator Check & Fail-Closed Gate
+## Phase 4: Emit Report & Run Fail-Closed Validator
 
-You can generate a valid starter skeleton with `scripts/hard-to-vary.sh init --mode formal-proof` or `scripts/hard-to-vary.sh init --mode empirical`.
+Generate a valid starter skeleton with `scripts/hard-to-vary.sh init --mode formal-proof` or `scripts/hard-to-vary.sh init --mode empirical`.
 
-Emit the report starting on line 1 with the exact YAML status header from `SPEC.md` (no comment or blank lines inside the YAML block; omit `EARLY_STOP` on normal `VERIFIED` reports):
+Start the report on line 1 with the closed YAML header from `SPEC.md` §4.1 (no comment or blank lines inside the YAML block; omit `EARLY_STOP` on `VERIFIED` reports):
 
 ```yaml
 STATUS: VERIFIED | PARTIAL | FAILED
@@ -74,14 +68,12 @@ OBLIGATIONS_DISCHARGED: <0-5>/5
 REPAIR_ROUNDS_USED: <0-3>/3
 ```
 
-On non-`VERIFIED` reports only, you may include `EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER` inside the YAML block. Include every required `## ` section for the declared `(STATUS, MODE, EXECUTED, REPAIR_ROUNDS_USED)` from the closed eleven-section grammar in `SPEC.md` §4.2 (non-empty bodies, no duplicate headings, and no unrecognized `## ` headings outside fenced code blocks).
+On non-`VERIFIED` reports only, you may add `EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER` inside the YAML block. Include every required `## ` section for `(STATUS, MODE, EXECUTED, REPAIR_ROUNDS_USED)` from the closed eleven-section grammar in `SPEC.md` §4.2 (non-empty bodies, no duplicates, no unrecognized `## ` headings outside fenced code blocks).
 
-Validate the finished report fail-closed with the compiled Lean 4 validator before finalizing:
+Validate the report fail-closed before finalizing:
 
 ```sh
 scripts/hard-to-vary.sh check <report.md>
 ```
 
-(Pass `--json` for machine-readable output, `--no-record` to skip appending to the privacy-safe local JSONL history log, `--history <path>` to override the history file, or run `scripts/hard-to-vary.sh stats [--json]` to inspect check history.)
-
-If `hard-to-vary check` (or its alias `hard-to-vary audit`) rejects the report or any obligation remains undischarged after Round 3, set `STATUS: PARTIAL` or `FAILED`, preserve the exact failing goal or counterexample, and halt claims of full verification.
+Use `--json` for structured output, `--no-record` to skip local privacy-safe JSONL history logging, `--history <path>` to override the history file, or `scripts/hard-to-vary.sh stats [--json]` to inspect history trends. If `hard-to-vary check` rejects the report or any obligation stays undischarged after Round 3, emit `STATUS: PARTIAL` or `FAILED`, preserve the exact failing goal or counterexample verbatim, and halt claims of full verification.

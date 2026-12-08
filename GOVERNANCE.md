@@ -4,7 +4,7 @@ This document defines how `hard-to-vary` is maintained, how decisions are made, 
 
 ## Project Mission and Core Invariants
 
-`hard-to-vary` is a Lean-first formal explanation and falsification framework and Antigravity plugin built around David Deutsch's hard-to-vary criterion for scientific and formal knowledge: explanations that have **Reach**, enable **Reliable Error Correction**, make **Technology and Wealth** possible, and **Protect Against Dogma and Authority**.
+`hard-to-vary` is an Antigravity plugin and Lean-first verification toolset for auditing mission-critical explanations against formal logic, causal testing, and unseen-case prediction; see [README.md](README.md) for the plain-English overview and [SPEC.md](SPEC.md) for the normative specification.
 
 All changes must preserve the repository's core invariants documented in [README.md](README.md), [SPEC.md](SPEC.md), and [CONTRIBUTING.md](CONTRIBUTING.md):
 
