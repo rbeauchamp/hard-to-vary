@@ -63,7 +63,7 @@ On any failing required check, you **MUST** iterate up to **3** bounded repair r
 
 You can generate a valid starter skeleton with `scripts/hard-to-vary.sh init --mode formal-proof` or `scripts/hard-to-vary.sh init --mode empirical`.
 
-Emit the report starting on line 1 with the exact YAML status header from `SPEC.md` (omit `EARLY_STOP` on normal `VERIFIED` reports):
+Emit the report starting on line 1 with the exact YAML status header from `SPEC.md` (no comment or blank lines inside the YAML block; omit `EARLY_STOP` on normal `VERIFIED` reports):
 
 ```yaml
 STATUS: VERIFIED | PARTIAL | FAILED
@@ -72,11 +72,9 @@ EXECUTED: true | false
 TOOLING: <exact tools and versions | none>
 OBLIGATIONS_DISCHARGED: <0-5>/5
 REPAIR_ROUNDS_USED: <0-3>/3
-# Optional on non-VERIFIED reports only:
-# EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER
 ```
 
-Include every mandatory `## ` section (`## Framework`, `## Execution Evidence`, `## Code Premise Checks` [Mode B `EMPIRICAL`], `## Minimality`, `## Local Rigidity`, `## Novel Reach`, `## Trusted Computing Base`, `## Global Limits`, `## Falsification Protocol`, `## Iteration Log` whenever `REPAIR_ROUNDS_USED > 0` or `STATUS != VERIFIED`, and `## Fail-Closed Diagnosis` when `PARTIAL`/`FAILED`).
+On non-`VERIFIED` reports only, you may include `EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER` inside the YAML block. Include every required `## ` section for the declared `(STATUS, MODE, EXECUTED, REPAIR_ROUNDS_USED)` from the closed eleven-section grammar in `SPEC.md` §4.2 (non-empty bodies, no duplicate headings, and no unrecognized `## ` headings outside fenced code blocks).
 
 Validate the finished report fail-closed with the compiled Lean 4 validator before finalizing:
 

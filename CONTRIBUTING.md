@@ -28,11 +28,13 @@ agy plugin validate --strict .
 sh -n scripts/hard-to-vary.sh
 shellcheck scripts/hard-to-vary.sh
 
-# 3. Lean core, Regula lint, CLI, isolated specification, and zero-comment check
-#    (active once the Lean packages land in v0.1.0)
+# 3. Lean core, Regula lint, CLI, shipped examples, isolated specification, and zero-comment check
 lake build --wfail
 env -u REGULA_FULL lake lint
-lake build --wfail HardToVaryCLI hard-to-vary
+lake build --wfail HardToVaryCLI
+lake build --wfail hard-to-vary
+./.lake/build/bin/hard-to-vary check --no-record examples/formal-proof/report.md
+./.lake/build/bin/hard-to-vary check --no-record examples/empirical/report.md
 (cd specification && lake build --wfail && env -u REGULA_FULL lake lint && lake build --wfail spec-check && lake exe spec-check)
 no-comments check
 ```

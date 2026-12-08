@@ -24,9 +24,9 @@ Please report security and soundness vulnerabilities **privately** using [GitHub
 As documented in [README.md](README.md#trusted-computing-base-and-boundaries) and [SPEC.md](SPEC.md), the following lie in the explicit Trusted Computing Base rather than `hard-to-vary`'s proved guarantees:
 
 - Lean 4's kernel (`leanprover/lean4:v4.36.0`), standard axioms (`propext`, `Classical.choice`, `Quot.sound`), and C compiler/linker.
-- The semantic honesty of external tool outputs or held-out empirical measurements pasted into a Mode-B report (the validator verifies structural completeness, locked digests, and contract invariants, not physical reality outside the host).
+- The semantic honesty of external tool outputs or held-out empirical measurements pasted into a Mode-B report (the validator verifies structural completeness and contract invariants, not physical reality outside the host).
 - Antigravity's own plugin loader and host OS security boundaries.
 
 ## Release Verification
 
-Official releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from GPG-signed SemVer tags (`v*`) protected by GitHub tag rulesets, and publish `SHA256SUMS.txt` alongside release binaries (`macos-arm64` and `linux-x86_64`) with GitHub artifact provenance attestations. Verify any downloaded release binary against `SHA256SUMS.txt` and `gh attestation verify` before execution.
+Official releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from GPG-signed SemVer tags (`v*`) protected by GitHub tag rulesets, and publish `SHA256SUMS.txt` alongside release binaries (`darwin-arm64` and `linux-x86_64`) and the plugin archive with GitHub artifact provenance attestations. Verify any downloaded release binary against `SHA256SUMS.txt` and `gh attestation verify` before execution.
