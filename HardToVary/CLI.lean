@@ -120,65 +120,99 @@ def formatReportText (r : Report) : String :=
     | some reason => s!" early_stop={formatEarlyStop reason}"
   s!"ok: status={formatStatus r.header.status} mode={formatMode r.header.mode} executed={execStr} tooling={r.header.tooling} obligations={r.header.obligationsDischarged}/5 repair_rounds={r.header.repairRoundsUsed}/3{esPart} sections={r.sections.length}"
 
+def renderTemplateSections : List (SectionKind × String) → List String
+  | [] => []
+  | [(kind, body)] => ["## " ++ formatSectionKind kind, body]
+  | (kind, body) :: rest => ("## " ++ formatSectionKind kind) :: body :: "" :: renderTemplateSections rest
+
+def templateHeaderLines (modeStr : String) : List String :=
+  [ "```yaml"
+  , "STATUS: PARTIAL"
+  , "MODE: " ++ modeStr
+  , "EXECUTED: false"
+  , "TOOLING: none"
+  , "OBLIGATIONS_DISCHARGED: 0/5"
+  , "REPAIR_ROUNDS_USED: 0/3"
+  , "```" ]
+
+def formalProofHeaderLines : List String :=
+  templateHeaderLines "FORMAL_PROOF"
+
+def formalProofTemplateSections : List (SectionKind × String) :=
+  [ (.framework,
+      "TODO: Lock the problem statement, " ++ "background assumptions (Gamma), " ++
+      "observations/target (O), and " ++ "candidate explanatory core (E).")
+  , (.executionEvidence,
+      "TODO: Replace EXECUTED: false and " ++ "TOOLING: none after running your real " ++
+      "Lean/verifier commands, and paste " ++ "exact commands and raw outputs here.")
+  , (.minimality,
+      "TODO: For each premise in E, state " ++ "what breaks when that premise is " ++
+      "removed (required once STATUS reaches " ++ "VERIFIED).")
+  , (.localRigidity,
+      "TODO: Show how small variations to E " ++ "break entailment or consistency " ++
+      "(required once STATUS reaches " ++ "VERIFIED).")
+  , (.novelReach,
+      "TODO: State a non-trivial consequence " ++ "or prediction beyond O (required once " ++
+      "STATUS reaches VERIFIED).")
+  , (.trustedComputingBase,
+      "TODO: List the toolchain, axioms, and " ++ "unverified boundaries trusted by this " ++
+      "proof.")
+  , (.globalLimits,
+      "TODO: State the scope boundary and " ++ "conditions under which this " ++
+      "explanation does not apply.")
+  , (.falsificationProtocol,
+      "TODO: Provide a concrete executable " ++ "check that would falsify this " ++
+      "explanation.")
+  , (.iterationLog,
+      "- Round 0 (template): Replace " ++ "placeholders, run real tools, iterate " ++
+      "up to 3 bounded repair rounds on any " ++ "failing required check, and update " ++
+      "header counts.")
+  , (.failClosedDiagnosis,
+      "TODO: Remove this section once STATUS " ++ "reaches VERIFIED (5/5); otherwise " ++
+      "state the exact unverified obligation " ++ "and blocker.") ]
+
 def formalProofTemplate : String :=
-  "```yaml\n" ++
-  "STATUS: PARTIAL\n" ++
-  "MODE: FORMAL_PROOF\n" ++
-  "EXECUTED: false\n" ++
-  "TOOLING: none\n" ++
-  "OBLIGATIONS_DISCHARGED: 0/5\n" ++
-  "REPAIR_ROUNDS_USED: 0/3\n" ++
-  "```\n\n" ++
-  "## Framework\n" ++
-  "TODO: Lock the problem statement, background assumptions (Gamma), observations/target (O), and candidate explanatory core (E).\n\n" ++
-  "## Execution Evidence\n" ++
-  "TODO: Replace EXECUTED: false and TOOLING: none after running your real Lean/verifier commands, and paste exact commands and raw outputs here.\n\n" ++
-  "## Minimality\n" ++
-  "TODO: For each premise in E, state what breaks when that premise is removed (required once STATUS reaches VERIFIED).\n\n" ++
-  "## Local Rigidity\n" ++
-  "TODO: Show how small variations to E break entailment or consistency (required once STATUS reaches VERIFIED).\n\n" ++
-  "## Novel Reach\n" ++
-  "TODO: State a non-trivial consequence or prediction beyond O (required once STATUS reaches VERIFIED).\n\n" ++
-  "## Trusted Computing Base\n" ++
-  "TODO: List the toolchain, axioms, and unverified boundaries trusted by this proof.\n\n" ++
-  "## Global Limits\n" ++
-  "TODO: State the scope boundary and conditions under which this explanation does not apply.\n\n" ++
-  "## Falsification Protocol\n" ++
-  "TODO: Provide a concrete executable check that would falsify this explanation.\n\n" ++
-  "## Iteration Log\n" ++
-  "- Round 0 (template): Replace placeholders, run real tools, iterate up to 3 bounded repair rounds on any failing required check, and update header counts.\n\n" ++
-  "## Fail-Closed Diagnosis\n" ++
-  "TODO: Remove this section once STATUS reaches VERIFIED (5/5); otherwise state the exact unverified obligation and blocker."
+  HardToVary.Sections.joinLines
+    (formalProofHeaderLines ++ [""] ++ renderTemplateSections formalProofTemplateSections)
+
+def empiricalHeaderLines : List String :=
+  templateHeaderLines "EMPIRICAL"
+
+def empiricalTemplateSections : List (SectionKind × String) :=
+  [ (.framework,
+      "TODO: Lock the failure symptom, " ++ "system scope, and candidate " ++
+      "root-cause explanation.")
+  , (.executionEvidence,
+      "TODO: Replace EXECUTED: false and " ++ "TOOLING: none after running real " ++
+      "diagnostics, and paste exact commands " ++ "and raw outputs here.")
+  , (.codePremiseChecks,
+      "TODO: Record each code/runtime " ++ "premise verified directly against the " ++
+      "system (required in EMPIRICAL mode).")
+  , (.minimality,
+      "TODO: Show why each causal premise is " ++ "necessary and no simpler mechanism " ++
+      "explains all observations (required " ++ "in EMPIRICAL mode).")
+  , (.novelReach,
+      "TODO: State and check a novel " ++ "diagnostic prediction separating this " ++
+      "root cause from rivals (required in " ++ "EMPIRICAL mode).")
+  , (.trustedComputingBase,
+      "TODO: List the instrumentation, " ++ "environment assumptions, and " ++
+      "unverified layers trusted by this " ++ "diagnosis.")
+  , (.globalLimits,
+      "TODO: State the boundary conditions " ++ "where this diagnosis does not apply.")
+  , (.falsificationProtocol,
+      "TODO: Provide a concrete experiment " ++ "or check that would refute this " ++
+      "diagnosis.")
+  , (.iterationLog,
+      "- Round 0 (template): Replace " ++ "placeholders, run real diagnostics, " ++
+      "iterate up to 3 bounded repair rounds " ++ "on any failing mandatory check, and " ++
+      "update header counts.")
+  , (.failClosedDiagnosis,
+      "TODO: State what remains unverified, " ++ "or remove this section only if all " ++
+      "5/5 obligations are formally " ++ "discharged.") ]
 
 def empiricalTemplate : String :=
-  "```yaml\n" ++
-  "STATUS: PARTIAL\n" ++
-  "MODE: EMPIRICAL\n" ++
-  "EXECUTED: false\n" ++
-  "TOOLING: none\n" ++
-  "OBLIGATIONS_DISCHARGED: 0/5\n" ++
-  "REPAIR_ROUNDS_USED: 0/3\n" ++
-  "```\n\n" ++
-  "## Framework\n" ++
-  "TODO: Lock the failure symptom, system scope, and candidate root-cause explanation.\n\n" ++
-  "## Execution Evidence\n" ++
-  "TODO: Replace EXECUTED: false and TOOLING: none after running real diagnostics, and paste exact commands and raw outputs here.\n\n" ++
-  "## Code Premise Checks\n" ++
-  "TODO: Record each code/runtime premise verified directly against the system (required in EMPIRICAL mode).\n\n" ++
-  "## Minimality\n" ++
-  "TODO: Show why each causal premise is necessary and no simpler mechanism explains all observations (required in EMPIRICAL mode).\n\n" ++
-  "## Novel Reach\n" ++
-  "TODO: State and check a novel diagnostic prediction separating this root cause from rivals (required in EMPIRICAL mode).\n\n" ++
-  "## Trusted Computing Base\n" ++
-  "TODO: List the instrumentation, environment assumptions, and unverified layers trusted by this diagnosis.\n\n" ++
-  "## Global Limits\n" ++
-  "TODO: State the boundary conditions where this diagnosis does not apply.\n\n" ++
-  "## Falsification Protocol\n" ++
-  "TODO: Provide a concrete experiment or check that would refute this diagnosis.\n\n" ++
-  "## Iteration Log\n" ++
-  "- Round 0 (template): Replace placeholders, run real diagnostics, iterate up to 3 bounded repair rounds on any failing mandatory check, and update header counts.\n\n" ++
-  "## Fail-Closed Diagnosis\n" ++
-  "TODO: State what remains unverified, or remove this section only if all 5/5 obligations are formally discharged."
+  HardToVary.Sections.joinLines
+    (empiricalHeaderLines ++ [""] ++ renderTemplateSections empiricalTemplateSections)
 
 def usageText : String :=
   "Usage:\n" ++
@@ -218,8 +252,8 @@ def parseAuditArgs (args : List String) (path? : Option String) (asJson : Bool)
 
 def parseInitMode (raw : String) : Option Mode :=
   match raw with
-  | "formal-proof" | "FORMAL_PROOF" => some .formalProof
-  | "empirical" | "EMPIRICAL" => some .empirical
+  | "formal-proof" => some .formalProof
+  | "empirical" => some .empirical
   | _ => none
 
 def parseInitArgs (args : List String) (mode? : Option Mode) : Except String Command :=
@@ -233,14 +267,7 @@ def parseInitArgs (args : List String) (mode? : Option Mode) : Except String Com
       | some md => parseInitArgs rest (some md)
       | none => .error s!"invalid mode '{raw}' (expected 'formal-proof' or 'empirical')"
   | ["--mode"] => .error "missing value after '--mode' (expected 'formal-proof' or 'empirical')"
-  | arg :: rest =>
-      if arg.startsWith "--mode=" then
-        let raw := (arg.drop 7).toString
-        match parseInitMode raw with
-        | some md => parseInitArgs rest (some md)
-        | none => .error s!"invalid mode '{raw}' (expected 'formal-proof' or 'empirical')"
-      else
-        .error s!"unknown argument '{arg}' for 'init'"
+  | arg :: _ => .error s!"unknown argument '{arg}' for 'init'"
 
 def parseStatsArgs (args : List String) (historyPath? : Option String) (asJson : Bool) :
     Except String Command :=
@@ -252,8 +279,8 @@ def parseStatsArgs (args : List String) (historyPath? : Option String) (asJson :
   | arg :: _ => .error s!"unknown argument '{arg}' for 'stats'"
 
 def parseArgs : List String → Except String Command
-  | ["--version"] | ["-V"] => .ok .version
-  | ["--help"] | ["-h"] => .ok .help
+  | ["--version"] => .ok .version
+  | ["--help"] => .ok .help
   | "audit" :: rest => parseAuditArgs rest none false false none
   | "check" :: rest => parseAuditArgs rest none false false none
   | "init" :: rest => parseInitArgs rest none
@@ -362,5 +389,647 @@ def run (args : List String) : IO UInt32 := do
               else
                 IO.eprintln s!"hard-to-vary: {formatAuditError err}"
               return 1
+
+abbrev NoLineBreak (s : String) : Prop :=
+  '\n' ∉ s.toList ∧ '\r' ∉ s.toList
+
+theorem noLineBreak_append {a b : String} (ha : NoLineBreak a) (hb : NoLineBreak b) :
+    NoLineBreak (a ++ b) := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    rw [String.toList_append, List.mem_append] at h
+    exact h.elim ha.1 hb.1
+  · intro h
+    rw [String.toList_append, List.mem_append] at h
+    exact h.elim ha.2 hb.2
+
+def startsPlainChar (s : String) : Bool :=
+  match s.toList with
+  | c :: _ => c != '`' && c != '#' && !c.isWhitespace
+  | [] => false
+
+def PlainBodyLine (s : String) : Prop :=
+  NoLineBreak s ∧
+    HardToVary.Sections.fenceOpen? s = none ∧
+    HardToVary.Sections.headingTitle? s = none ∧
+    HardToVary.Sections.hasNonWhitespace s = true
+
+theorem plainBodyLine_of_noLineBreak_start {s : String} (hnl : NoLineBreak s)
+    (hstart : startsPlainChar s = true) : PlainBodyLine s := by
+  unfold startsPlainChar at hstart
+  cases h : s.toList with
+  | nil => simp [h] at hstart
+  | cons c cs =>
+    rw [h] at hstart
+    have ⟨⟨hbt, hhash⟩, hws⟩ : (c ≠ '`' ∧ c ≠ '#') ∧ !c.isWhitespace = true := by
+      simpa [Bool.and_eq_true, bne_iff_ne] using hstart
+    refine ⟨hnl, ?_, ?_, ?_⟩
+    · unfold HardToVary.Sections.fenceOpen?
+      rw [h]
+      have hlead : HardToVary.Sections.leadingBackticks (c :: cs) = 0 := by
+        unfold HardToVary.Sections.leadingBackticks
+        split <;> rename_i heq
+        · exact absurd (List.cons.inj heq).1 hbt
+        · rfl
+      simp [hlead]
+    · unfold HardToVary.Sections.headingTitle?
+      rw [h]
+      split <;> rename_i heq
+      · exact absurd (List.cons.inj heq).1 hhash
+      · rfl
+    · unfold HardToVary.Sections.hasNonWhitespace
+      rw [h]
+      have hwsF : c.isWhitespace = false := by
+        cases hc : c.isWhitespace
+        · rfl
+        · rw [hc] at hws; cases hws
+      simp [hwsF]
+
+theorem startsPlainChar_append_right {a b : String} (ha : startsPlainChar a = true) :
+    startsPlainChar (a ++ b) = true := by
+  unfold startsPlainChar at ha ⊢
+  cases h : a.toList with
+  | nil => simp [h] at ha
+  | cons c cs =>
+    rw [String.toList_append, h, List.cons_append]
+    simpa [h] using ha
+
+theorem parseSectionKind_formatSectionKind (k : SectionKind) :
+    HardToVary.Sections.parseSectionKind? (formatSectionKind k) = some k := by
+  cases k <;> rfl
+
+theorem headingLine_noLineBreak (k : SectionKind) :
+    NoLineBreak ("## " ++ formatSectionKind k) := by
+  cases k <;> decide
+
+theorem headingLine_fenceOpen (k : SectionKind) :
+    HardToVary.Sections.fenceOpen? ("## " ++ formatSectionKind k) = none := by
+  cases k <;> decide
+
+theorem headingLine_title (k : SectionKind) :
+    HardToVary.Sections.headingTitle? ("## " ++ formatSectionKind k) = some (formatSectionKind k) := by
+  cases k <;> rfl
+
+theorem hasNonWhitespace_joinLines_pair {b : String}
+    (hb : HardToVary.Sections.hasNonWhitespace b = true) :
+    HardToVary.Sections.hasNonWhitespace (HardToVary.Sections.joinLines [b, ""]) = true := by
+  unfold HardToVary.Sections.hasNonWhitespace at hb ⊢
+  unfold HardToVary.Sections.joinLines
+  simp [String.toList_append, List.any_append, hb]
+
+theorem annotateFences_append (fence? : Option Nat) (xs ys : List String) :
+    HardToVary.Sections.annotateFences fence? (xs ++ ys) =
+      let ax := HardToVary.Sections.annotateFences fence? xs
+      let ay := HardToVary.Sections.annotateFences ax.2 ys
+      (ax.1 ++ ay.1, ay.2) := by
+  induction xs generalizing fence? with
+  | nil => simp [HardToVary.Sections.annotateFences]
+  | cons x rest ih =>
+    simp [HardToVary.Sections.annotateFences, ih]
+
+theorem groupRawSectionsAux_none_skip (xs ys : List (Option Nat × String))
+    (h : ∀ p ∈ xs, p.1.isSome = true ∨ HardToVary.Sections.headingTitle? p.2 = none) :
+    HardToVary.Sections.groupRawSectionsAux none (xs ++ ys) =
+      HardToVary.Sections.groupRawSectionsAux none ys := by
+  induction xs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨f?, line⟩
+    have hp := h (f?, line) List.mem_cons_self
+    have hrest : ∀ q ∈ rest, q.1.isSome = true ∨ HardToVary.Sections.headingTitle? q.2 = none :=
+      fun q hq => h q (List.mem_cons_of_mem _ hq)
+    cases f? with
+    | some k =>
+      simp only [List.cons_append, HardToVary.Sections.groupRawSectionsAux, Option.map_none]
+      exact ih hrest
+    | none =>
+      rcases hp with hsome | hnone
+      · simp at hsome
+      · simp only [List.cons_append, HardToVary.Sections.groupRawSectionsAux, hnone, Option.map_none]
+        exact ih hrest
+
+def expectedRawSections : List (SectionKind × String) → List (String × List String)
+  | [] => []
+  | [(k, body)] => [(formatSectionKind k, [body])]
+  | (k, body) :: rest => (formatSectionKind k, [body, ""]) :: expectedRawSections rest
+
+def expectedTemplateSections : List (SectionKind × String) → List Section
+  | [] => []
+  | [(k, body)] => [Section.mk k (HardToVary.Sections.joinLines [body])]
+  | (k, body) :: rest =>
+      Section.mk k (HardToVary.Sections.joinLines [body, ""]) :: expectedTemplateSections rest
+
+theorem renderTemplateSections_noLineBreak (secs : List (SectionKind × String))
+    (h : ∀ p ∈ secs, PlainBodyLine p.2) :
+    ∀ s ∈ renderTemplateSections secs, NoLineBreak s := by
+  induction secs with
+  | nil => intro _ hs; cases hs
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    have hpb := h (k, body) List.mem_cons_self
+    cases rest with
+    | nil =>
+      intro s hs
+      simp only [renderTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hs
+      rcases hs with rfl | rfl
+      · exact headingLine_noLineBreak k
+      · exact hpb.1
+    | cons q tail =>
+      intro s hs
+      simp only [renderTemplateSections, List.mem_cons] at hs
+      rcases hs with rfl | rfl | rfl | htail
+      · exact headingLine_noLineBreak k
+      · exact hpb.1
+      · decide
+      · exact ih (fun x hx => h x (List.mem_cons_of_mem _ hx)) s htail
+
+theorem annotateFences_renderTemplateSections (secs : List (SectionKind × String))
+    (h : ∀ p ∈ secs, PlainBodyLine p.2) :
+    HardToVary.Sections.annotateFences none (renderTemplateSections secs) =
+      ((renderTemplateSections secs).map (none, ·), none) := by
+  induction secs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    have hpb := h (k, body) List.mem_cons_self
+    cases rest with
+    | nil =>
+      simp [renderTemplateSections, HardToVary.Sections.annotateFences,
+        HardToVary.Sections.stepFence, headingLine_fenceOpen, hpb.2.1]
+    | cons q tail =>
+      have hblank : HardToVary.Sections.fenceOpen? "" = none := rfl
+      have hih := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
+      simp [renderTemplateSections, HardToVary.Sections.annotateFences,
+        HardToVary.Sections.stepFence, headingLine_fenceOpen, hpb.2.1, hblank, hih]
+
+theorem groupRawSectionsAux_renderTemplateSections
+    (cur : Option (String × List String)) (secs : List (SectionKind × String))
+    (h : ∀ p ∈ secs, PlainBodyLine p.2) :
+    HardToVary.Sections.groupRawSectionsAux cur ((renderTemplateSections secs).map (none, ·)) =
+      (match cur with | none => [] | some (t, rb) => [(t, rb.reverse)]) ++
+        expectedRawSections secs := by
+  induction secs generalizing cur with
+  | nil =>
+    cases cur <;> simp [renderTemplateSections, expectedRawSections,
+      HardToVary.Sections.groupRawSectionsAux]
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    have hpb := h (k, body) List.mem_cons_self
+    cases rest with
+    | nil =>
+      cases cur <;> simp [renderTemplateSections, expectedRawSections,
+        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.1]
+    | cons q tail =>
+      have hblank : HardToVary.Sections.headingTitle? "" = none := rfl
+      have hih := ih (some (formatSectionKind k, ["", body]))
+        (fun x hx => h x (List.mem_cons_of_mem _ hx))
+      cases cur <;> simp [renderTemplateSections, expectedRawSections,
+        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.1, hblank, hih]
+
+theorem decodeRawSections_expectedRawSections (secs : List (SectionKind × String)) :
+    HardToVary.Sections.decodeRawSections (expectedRawSections secs) =
+      .ok (expectedTemplateSections secs) := by
+  induction secs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    cases rest with
+    | nil =>
+      simp [expectedRawSections, expectedTemplateSections,
+        HardToVary.Sections.decodeRawSections, parseSectionKind_formatSectionKind]
+    | cons q tail =>
+      simp [expectedRawSections, expectedTemplateSections,
+        HardToVary.Sections.decodeRawSections, parseSectionKind_formatSectionKind, ih]
+
+theorem expectedTemplateSections_map_kind (secs : List (SectionKind × String)) :
+    (expectedTemplateSections secs).map (·.kind) = secs.map Prod.fst := by
+  induction secs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    cases rest with
+    | nil => rfl
+    | cons q tail =>
+      simp [expectedTemplateSections, ih]
+
+theorem checkNonEmptyBodies_expectedTemplateSections (secs : List (SectionKind × String))
+    (h : ∀ p ∈ secs, PlainBodyLine p.2) :
+    HardToVary.Sections.checkNonEmptyBodies (expectedTemplateSections secs) = .ok () := by
+  induction secs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    have hpb := h (k, body) List.mem_cons_self
+    cases rest with
+    | nil =>
+      simp [expectedTemplateSections, HardToVary.Sections.checkNonEmptyBodies,
+        HardToVary.Sections.joinLines, hpb.2.2.2]
+    | cons q tail =>
+      simp [expectedTemplateSections, HardToVary.Sections.checkNonEmptyBodies,
+        hasNonWhitespace_joinLines_pair hpb.2.2.2,
+        ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem checkSectionBodies_expectedTemplateSections (secs : List (SectionKind × String))
+    (h : ∀ p ∈ secs, PlainBodyLine p.2) :
+    HardToVary.Validate.checkSectionBodies (expectedTemplateSections secs) = .ok () := by
+  induction secs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨k, body⟩
+    have hpb := h (k, body) List.mem_cons_self
+    cases rest with
+    | nil =>
+      simp [expectedTemplateSections, HardToVary.Validate.checkSectionBodies,
+        HardToVary.Sections.joinLines, hpb.2.2.2]
+    | cons q tail =>
+      simp [expectedTemplateSections, HardToVary.Validate.checkSectionBodies,
+        hasNonWhitespace_joinLines_pair hpb.2.2.2,
+        ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem formalProofTemplateSections_plain :
+    ∀ p ∈ formalProofTemplateSections, PlainBodyLine p.2 := by
+  intro p hp
+  simp only [formalProofTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+
+theorem empiricalTemplateSections_plain :
+    ∀ p ∈ empiricalTemplateSections, PlainBodyLine p.2 := by
+  intro p hp
+  simp only [empiricalTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (by decide) (by decide))
+      (startsPlainChar_append_right (by decide))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+
+theorem parseSections_template (headerLines : List String) (secs : List (SectionKind × String))
+    (hheadClean : ∀ s ∈ headerLines, NoLineBreak s)
+    (hheadNe : headerLines ≠ [])
+    (hheadFence : (HardToVary.Sections.annotateFences none (headerLines ++ [""])).2 = none)
+    (hheadSkip : ∀ p ∈ (HardToVary.Sections.annotateFences none (headerLines ++ [""])).1,
+      p.1.isSome = true ∨ HardToVary.Sections.headingTitle? p.2 = none)
+    (hsecsPlain : ∀ p ∈ secs, PlainBodyLine p.2)
+    (hnodup : HardToVary.Sections.checkNoDuplicateKinds (secs.map Prod.fst) (secs.map Prod.fst) = .ok ()) :
+    HardToVary.Sections.parseSections
+      (HardToVary.Sections.joinLines (headerLines ++ [""] ++ renderTemplateSections secs)) =
+      .ok (expectedTemplateSections secs) := by
+  have hallNe : headerLines ++ [""] ++ renderTemplateSections secs ≠ [] := by
+    intro h
+    simp only [List.append_eq_nil_iff] at h
+    exact hheadNe h.1.1
+  have hallClean : ∀ s ∈ headerLines ++ [""] ++ renderTemplateSections secs,
+      '\n' ∉ s.toList ∧ '\r' ∉ s.toList := by
+    intro s hs
+    simp only [List.mem_append] at hs
+    rcases hs with (h1 | h2) | h3
+    · exact hheadClean s h1
+    · simp only [List.mem_singleton] at h2
+      subst h2
+      decide
+    · exact renderTemplateSections_noLineBreak secs hsecsPlain s h3
+  have hsplit := splitLines_joinLines (headerLines ++ [""] ++ renderTemplateSections secs)
+    hallNe hallClean
+  unfold HardToVary.Sections.parseSections
+  rw [hsplit, annotateFences_append]
+  dsimp only
+  rw [hheadFence, annotateFences_renderTemplateSections secs hsecsPlain]
+  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  rw [groupRawSectionsAux_none_skip _ _ hheadSkip,
+    groupRawSectionsAux_renderTemplateSections none secs hsecsPlain]
+  simp only [List.nil_append, decodeRawSections_expectedRawSections,
+    expectedTemplateSections_map_kind, hnodup,
+    checkNonEmptyBodies_expectedTemplateSections secs hsecsPlain]
+
+def formalProofTemplateHeader : Header where
+  status := .partial_
+  mode := .formalProof
+  executed := false
+  tooling := "none"
+  obligationsDischarged := 0
+  repairRoundsUsed := 0
+  earlyStop := none
+
+def empiricalTemplateHeader : Header where
+  status := .partial_
+  mode := .empirical
+  executed := false
+  tooling := "none"
+  obligationsDischarged := 0
+  repairRoundsUsed := 0
+  earlyStop := none
+
+theorem splitColonSpaceAux_append (acc ks vs : List Char)
+    (hnc : ':' ∉ ks) (hne : (acc.reverse ++ ks) ≠ []) :
+    HardToVary.Header.splitColonSpaceAux acc (ks ++ ':' :: ' ' :: vs) =
+      some (String.ofList (acc.reverse ++ ks), String.ofList vs) := by
+  induction ks generalizing acc with
+  | nil =>
+    have haccNe : acc.isEmpty = false := by
+      cases acc with
+      | nil => simp at hne
+      | cons _ _ => rfl
+    simp [HardToVary.Header.splitColonSpaceAux, haccNe]
+  | cons c rest ih =>
+    have hc : c ≠ ':' := fun h => hnc (h ▸ List.mem_cons_self)
+    have hnc' : ':' ∉ rest := fun h => hnc (List.mem_cons_of_mem _ h)
+    have hstep : HardToVary.Header.splitColonSpaceAux acc (c :: (rest ++ ':' :: ' ' :: vs)) =
+        HardToVary.Header.splitColonSpaceAux (c :: acc) (rest ++ ':' :: ' ' :: vs) := by
+      conv => lhs; unfold HardToVary.Header.splitColonSpaceAux
+      split <;> rename_i heq
+      · cases heq
+      · exact absurd (List.cons.inj heq).1 hc
+      · exact absurd (List.cons.inj heq).1 hc
+      · cases heq; rfl
+    rw [List.cons_append, hstep]
+    have hne' : ((c :: acc).reverse ++ rest) ≠ [] := by
+      simp [List.reverse_cons, List.append_assoc]
+    simpa [List.reverse_cons, List.append_assoc] using ih (c :: acc) hnc' hne'
+
+theorem splitKeyValue_pair (k v : String) (hk : k.toList ≠ []) (hnc : ':' ∉ k.toList) :
+    HardToVary.Header.splitKeyValue (k ++ ": " ++ v) = some (k, v) := by
+  unfold HardToVary.Header.splitKeyValue
+  have hto : (k ++ ": " ++ v).toList = k.toList ++ ':' :: ' ' :: v.toList := by
+    simp [String.toList_append]
+  rw [hto, splitColonSpaceAux_append [] k.toList v.toList hnc (by simpa using hk)]
+  simp
+
+theorem splitKeyValue_lit {line k v : String} (heq : line = k ++ ": " ++ v)
+    (hk : k.toList ≠ []) (hnc : ':' ∉ k.toList) :
+    HardToVary.Header.splitKeyValue line = some (k, v) := by
+  rw [heq]
+  exact splitKeyValue_pair k v hk hnc
+
+theorem parseBodyPairs_template (modeStr : String) :
+    HardToVary.Header.parseBodyPairs
+      [ "STATUS: PARTIAL"
+      , "MODE: " ++ modeStr
+      , "EXECUTED: false"
+      , "TOOLING: none"
+      , "OBLIGATIONS_DISCHARGED: 0/5"
+      , "REPAIR_ROUNDS_USED: 0/3" ] =
+      .ok
+        [ ("STATUS", "PARTIAL")
+        , ("MODE", modeStr)
+        , ("EXECUTED", "false")
+        , ("TOOLING", "none")
+        , ("OBLIGATIONS_DISCHARGED", "0/5")
+        , ("REPAIR_ROUNDS_USED", "0/3") ] := by
+  have h1 : HardToVary.Header.splitKeyValue "STATUS: PARTIAL" = some ("STATUS", "PARTIAL") :=
+    splitKeyValue_lit (by decide) (by decide) (by decide)
+  have h2 : HardToVary.Header.splitKeyValue ("MODE: " ++ modeStr) = some ("MODE", modeStr) :=
+    splitKeyValue_pair "MODE" modeStr (by decide) (by decide)
+  have h3 : HardToVary.Header.splitKeyValue "EXECUTED: false" = some ("EXECUTED", "false") :=
+    splitKeyValue_lit (by decide) (by decide) (by decide)
+  have h4 : HardToVary.Header.splitKeyValue "TOOLING: none" = some ("TOOLING", "none") :=
+    splitKeyValue_lit (by decide) (by decide) (by decide)
+  have h5 : HardToVary.Header.splitKeyValue "OBLIGATIONS_DISCHARGED: 0/5" =
+      some ("OBLIGATIONS_DISCHARGED", "0/5") :=
+    splitKeyValue_lit (by decide) (by decide) (by decide)
+  have h6 : HardToVary.Header.splitKeyValue "REPAIR_ROUNDS_USED: 0/3" =
+      some ("REPAIR_ROUNDS_USED", "0/3") :=
+    splitKeyValue_lit (by decide) (by decide) (by decide)
+  simp only [HardToVary.Header.parseBodyPairs, h1, h2, h3, h4, h5, h6]
+
+theorem parseHeader_of_template (input modeStr : String) (md : Mode) (tail : List String)
+    (hsplit : HardToVary.Header.splitLines input = templateHeaderLines modeStr ++ tail)
+    (hnotFence : ("MODE: " ++ modeStr == "```") = false)
+    (hmode : HardToVary.Header.parseModeValue modeStr = some md) :
+    HardToVary.Header.parseHeader input =
+      .ok { status := .partial_
+            mode := md
+            executed := false
+            tooling := "none"
+            obligationsDischarged := 0
+            repairRoundsUsed := 0
+            earlyStop := none } := by
+  unfold HardToVary.Header.parseHeader
+  rw [hsplit]
+  have hclose : HardToVary.Header.splitAtClosingFenceAux []
+      ("STATUS: PARTIAL" :: ("MODE: " ++ modeStr) :: "EXECUTED: false" :: "TOOLING: none" ::
+        "OBLIGATIONS_DISCHARGED: 0/5" :: "REPAIR_ROUNDS_USED: 0/3" :: "```" :: tail) =
+      some
+        ( [ "STATUS: PARTIAL"
+          , "MODE: " ++ modeStr
+          , "EXECUTED: false"
+          , "TOOLING: none"
+          , "OBLIGATIONS_DISCHARGED: 0/5"
+          , "REPAIR_ROUNDS_USED: 0/3" ]
+        , tail ) := by
+    have hne1 : ("STATUS: PARTIAL" == "```") = false := rfl
+    have hne3 : ("EXECUTED: false" == "```") = false := rfl
+    have hne4 : ("TOOLING: none" == "```") = false := rfl
+    have hne5 : ("OBLIGATIONS_DISCHARGED: 0/5" == "```") = false := rfl
+    have hne6 : ("REPAIR_ROUNDS_USED: 0/3" == "```") = false := rfl
+    have heq7 : ("```" == "```") = true := rfl
+    simp only [HardToVary.Header.splitAtClosingFenceAux, hne1, hnotFence, hne3, hne4, hne5, hne6,
+      heq7, Bool.false_eq_true, ↓reduceIte, List.reverse_cons, List.reverse_nil, List.nil_append,
+      List.cons_append]
+  have hcheckAllowed :
+      HardToVary.Header.checkAllowedKeys
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ] =
+        .ok () := rfl
+  have hcheckDup :
+      HardToVary.Header.checkNoDuplicateKeys
+        ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED", "REPAIR_ROUNDS_USED"]
+        ["STATUS", "MODE", "EXECUTED", "TOOLING", "OBLIGATIONS_DISCHARGED", "REPAIR_ROUNDS_USED"] =
+        .ok () := rfl
+  have hlStatus :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "STATUS" = some "PARTIAL" := rfl
+  have hlMode :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "MODE" = some modeStr := rfl
+  have hlExec :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "EXECUTED" = some "false" := rfl
+  have hlTool :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "TOOLING" = some "none" := rfl
+  have hlOb :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "OBLIGATIONS_DISCHARGED" = some "0/5" := rfl
+  have hlRep :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "REPAIR_ROUNDS_USED" = some "0/3" := rfl
+  have hlEs :
+      HardToVary.Header.lookupKey
+        [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
+          ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
+        "EARLY_STOP" = none := rfl
+  have htool : HardToVary.Header.isValidToolingString "none" = true := rfl
+  simp only [templateHeaderLines, List.cons_append, List.nil_append, hclose,
+    parseBodyPairs_template, hcheckAllowed, List.map_cons, List.map_nil, hcheckDup,
+    hlStatus, hlMode, hlExec, hlTool, hlOb, hlRep, hlEs,
+    HardToVary.Header.parseStatusValue, hmode, HardToVary.Header.parseExecutedValue, htool,
+    HardToVary.Header.parseObligationsValue, HardToVary.Header.parseRepairRoundsValue]
+  rfl
+
+theorem validateReport_of_template (hdr : Header) (secs : List (SectionKind × String))
+    (hsecsPlain : ∀ p ∈ secs, PlainBodyLine p.2)
+    (h1 : ¬ hdr.obligationsDischarged > 5)
+    (h2 : ¬ hdr.repairRoundsUsed > 3)
+    (h3 : HardToVary.Header.isValidToolingString hdr.tooling = true)
+    (h4 : (hdr.executed == false && hdr.tooling != "none") = false)
+    (h5 : (hdr.status == .verified && hdr.executed == false) = false)
+    (h6 : (hdr.status == .verified && isNoneTooling hdr.tooling) = false)
+    (h7 : (hdr.status == .verified && hdr.obligationsDischarged != 5) = false)
+    (h8 : ((hdr.status == .partial_ || hdr.status == .failed) && hdr.obligationsDischarged == 5) = false)
+    (h9 : (hdr.status == .verified && hdr.earlyStop.isSome) = false)
+    (h10 : (hdr.mode == .formalProof && hdr.executed && hdr.status != .verified &&
+      hdr.repairRoundsUsed != 3 && hdr.earlyStop.isNone) = false)
+    (hdup : checkDuplicateSections (secs.map Prod.fst) (secs.map Prod.fst) = .ok ())
+    (hreq : checkRequiredSections hdr (secs.map Prod.fst) allSectionKinds = .ok ()) :
+    validateReport { header := hdr, sections := expectedTemplateSections secs } = .ok () := by
+  unfold validateReport
+  simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    expectedTemplateSections_map_kind, hdup,
+    checkSectionBodies_expectedTemplateSections secs hsecsPlain, hreq]
+
+theorem formalProofTemplate_valid :
+    auditReport formalProofTemplate =
+      .ok { header := formalProofTemplateHeader
+            sections := expectedTemplateSections formalProofTemplateSections } := by
+  have hallClean : ∀ s ∈ formalProofHeaderLines ++ [""] ++ renderTemplateSections formalProofTemplateSections,
+      '\n' ∉ s.toList ∧ '\r' ∉ s.toList := by
+    intro s hs
+    simp only [List.mem_append] at hs
+    rcases hs with (h1 | h2) | h3
+    · have hclean : ∀ x ∈ formalProofHeaderLines, '\n' ∉ x.toList ∧ '\r' ∉ x.toList := by decide
+      exact hclean s h1
+    · simp only [List.mem_singleton] at h2; subst h2; decide
+    · exact renderTemplateSections_noLineBreak _ formalProofTemplateSections_plain s h3
+  have hsplit0 := splitLines_joinLines
+    (formalProofHeaderLines ++ [""] ++ renderTemplateSections formalProofTemplateSections)
+    (by simp [formalProofHeaderLines, templateHeaderLines]) hallClean
+  have hsplit : HardToVary.Header.splitLines formalProofTemplate =
+      templateHeaderLines "FORMAL_PROOF" ++ ("" :: renderTemplateSections formalProofTemplateSections) := by
+    unfold formalProofTemplate
+    rw [hsplit0]
+    simp only [formalProofHeaderLines, List.append_assoc, List.singleton_append]
+  have hhdr : HardToVary.Header.parseHeader formalProofTemplate = .ok formalProofTemplateHeader :=
+    parseHeader_of_template formalProofTemplate "FORMAL_PROOF" .formalProof _ hsplit (by decide) rfl
+  have hsecs : HardToVary.Sections.parseSections formalProofTemplate =
+      .ok (expectedTemplateSections formalProofTemplateSections) :=
+    parseSections_template formalProofHeaderLines formalProofTemplateSections
+      (by decide) (by decide) (by decide) (by decide)
+      formalProofTemplateSections_plain rfl
+  have hval : validateReport
+      { header := formalProofTemplateHeader
+        sections := expectedTemplateSections formalProofTemplateSections } = .ok () :=
+    validateReport_of_template formalProofTemplateHeader formalProofTemplateSections
+      formalProofTemplateSections_plain
+      (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  unfold auditReport
+  rw [hhdr, hsecs]
+  dsimp only
+  rw [hval]
+
+theorem empiricalTemplate_valid :
+    auditReport empiricalTemplate =
+      .ok { header := empiricalTemplateHeader
+            sections := expectedTemplateSections empiricalTemplateSections } := by
+  have hallClean : ∀ s ∈ empiricalHeaderLines ++ [""] ++ renderTemplateSections empiricalTemplateSections,
+      '\n' ∉ s.toList ∧ '\r' ∉ s.toList := by
+    intro s hs
+    simp only [List.mem_append] at hs
+    rcases hs with (h1 | h2) | h3
+    · have hclean : ∀ x ∈ empiricalHeaderLines, '\n' ∉ x.toList ∧ '\r' ∉ x.toList := by decide
+      exact hclean s h1
+    · simp only [List.mem_singleton] at h2; subst h2; decide
+    · exact renderTemplateSections_noLineBreak _ empiricalTemplateSections_plain s h3
+  have hsplit0 := splitLines_joinLines
+    (empiricalHeaderLines ++ [""] ++ renderTemplateSections empiricalTemplateSections)
+    (by simp [empiricalHeaderLines, templateHeaderLines]) hallClean
+  have hsplit : HardToVary.Header.splitLines empiricalTemplate =
+      templateHeaderLines "EMPIRICAL" ++ ("" :: renderTemplateSections empiricalTemplateSections) := by
+    unfold empiricalTemplate
+    rw [hsplit0]
+    simp only [empiricalHeaderLines, List.append_assoc, List.singleton_append]
+  have hhdr : HardToVary.Header.parseHeader empiricalTemplate = .ok empiricalTemplateHeader :=
+    parseHeader_of_template empiricalTemplate "EMPIRICAL" .empirical _ hsplit (by decide) rfl
+  have hsecs : HardToVary.Sections.parseSections empiricalTemplate =
+      .ok (expectedTemplateSections empiricalTemplateSections) :=
+    parseSections_template empiricalHeaderLines empiricalTemplateSections
+      (by decide) (by decide) (by decide) (by decide)
+      empiricalTemplateSections_plain rfl
+  have hval : validateReport
+      { header := empiricalTemplateHeader
+        sections := expectedTemplateSections empiricalTemplateSections } = .ok () :=
+    validateReport_of_template empiricalTemplateHeader empiricalTemplateSections
+      empiricalTemplateSections_plain
+      (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  unfold auditReport
+  rw [hhdr, hsecs]
+  dsimp only
+  rw [hval]
 
 end HardToVary.CLI

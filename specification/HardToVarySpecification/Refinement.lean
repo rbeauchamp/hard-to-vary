@@ -759,49 +759,6 @@ theorem parseHeader_refines :
   subst hf
   exact parseHeader_fulfilled
 
-theorem sections_stripTrailingCR_eq (cs : List Char) :
-    String.ofList (HardToVary.Sections.stripTrailingCR cs) =
-      Records.stripTrailingCR (String.ofList cs) := by
-  unfold HardToVary.Sections.stripTrailingCR Records.stripTrailingCR
-  simp only [String.toList_ofList]
-  cases h : cs.reverse with
-  | nil => rfl
-  | cons c rest =>
-    by_cases hcr : c = '\r'
-    · subst hcr; rfl
-    · simp [hcr]
-
-theorem sections_splitLinesAux_eq (acc rest : List Char) :
-    HardToVary.Sections.splitLinesAux acc rest =
-      (Records.splitLinesChars acc rest).map Records.stripTrailingCR := by
-  induction rest generalizing acc with
-  | nil =>
-    simp [HardToVary.Sections.splitLinesAux, Records.splitLinesChars, sections_stripTrailingCR_eq]
-  | cons c cs ih =>
-    by_cases hnl : c = '\n'
-    · subst hnl
-      simp [HardToVary.Sections.splitLinesAux, Records.splitLinesChars,
-        sections_stripTrailingCR_eq, ih]
-    · have h1 : HardToVary.Sections.splitLinesAux acc (c :: cs) =
-          HardToVary.Sections.splitLinesAux (c :: acc) cs := by
-        conv => lhs; unfold HardToVary.Sections.splitLinesAux
-        split <;> rename_i heq
-        · cases heq
-        · exfalso; exact hnl (List.cons.inj heq).1
-        · cases heq; rfl
-      have h2 : Records.splitLinesChars acc (c :: cs) =
-          Records.splitLinesChars (c :: acc) cs := by
-        conv => lhs; unfold Records.splitLinesChars
-        split <;> rename_i heq
-        · cases heq
-        · exfalso; exact hnl (List.cons.inj heq).1
-        · cases heq; rfl
-      rw [h1, h2, ih]
-
-theorem sections_splitLines_eq (s : String) :
-    HardToVary.Sections.splitLines s = Records.splitLines s :=
-  sections_splitLinesAux_eq [] s.toList
-
 theorem sections_joinLines_eq (xs : List String) :
     HardToVary.Sections.joinLines xs = Records.joinLines xs := by
   induction xs with
@@ -1017,7 +974,7 @@ theorem parseSections_meets : parseSectionsRecord.Meets HardToVary.Sections.pars
   rcases hp with rfl | rfl
   · intro input secs hok
     unfold HardToVary.Sections.parseSections at hok
-    rw [sections_splitLines_eq, sections_annotateFences_eq] at hok
+    rw [header_splitLines_eq, sections_annotateFences_eq] at hok
     have hrawEq : Records.rawSectionsOf input =
         (Records.groupRawSectionsAux none (Records.annotateFences none (Records.splitLines input)).1,
           (Records.annotateFences none (Records.splitLines input)).2) := rfl
@@ -1054,7 +1011,7 @@ theorem parseSections_meets : parseSectionsRecord.Meets HardToVary.Sections.pars
                 sections_checkNonEmptyBodies_ok _ hemp⟩
   · intro input err herr
     unfold HardToVary.Sections.parseSections at herr
-    rw [sections_splitLines_eq, sections_annotateFences_eq] at herr
+    rw [header_splitLines_eq, sections_annotateFences_eq] at herr
     have hrawEq : Records.rawSectionsOf input =
         (Records.groupRawSectionsAux none (Records.annotateFences none (Records.splitLines input)).1,
           (Records.annotateFences none (Records.splitLines input)).2) := rfl

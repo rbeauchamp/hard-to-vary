@@ -1,26 +1,13 @@
 module
 
 public import HardToVary.Types
+public import HardToVary.Header
 
 @[expose] public section
 
 namespace HardToVary.Sections
 
 open HardToVary
-
-def stripTrailingCR (cs : List Char) : List Char :=
-  match cs.reverse with
-  | '\r' :: rest => rest.reverse
-  | _ => cs
-
-def splitLinesAux (acc : List Char) : List Char → List String
-  | [] => [String.ofList (stripTrailingCR acc.reverse)]
-  | '\n' :: rest =>
-      String.ofList (stripTrailingCR acc.reverse) :: splitLinesAux [] rest
-  | c :: rest => splitLinesAux (c :: acc) rest
-
-def splitLines (s : String) : List String :=
-  splitLinesAux [] s.toList
 
 def joinLines : List String → String
   | [] => ""
@@ -122,7 +109,7 @@ def checkNonEmptyBodies : List Section → Except SectionsError Unit
         .error (.emptySectionBody s.kind)
 
 @[noinline] def parseSections (input : String) : Except SectionsError (List Section) :=
-  let (annotated, finalFence) := annotateFences none (splitLines input)
+  let (annotated, finalFence) := annotateFences none (HardToVary.Header.splitLines input)
   if finalFence.isSome then
     .error .unclosedCodeFence
   else

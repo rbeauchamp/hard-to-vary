@@ -40,10 +40,11 @@ All **9** counted answers in `HardToVarySpecification.OwnersLog.hardToVaryOwners
 - **Automated Gate (`lake exe spec-check`):**
 
 ```text
-check ok: records=3 impl_excluded=52 code_audited=0 confirmed_answers=9 implemented=3 required_theorems=91 executed=3 axiom_checked=833
+check ok: records=3 impl_excluded=49 code_audited=0 confirmed_answers=9 implemented=3 required_theorems=91 executed=3 axiom_checked=830
 ```
 
 ## 4. Trusted Computing Base Boundary
 
-- **Proved (`HardToVaryCore` + `HardToVarySpecification`):** `parseHeader`, `parseSections`, and `validateReport` fulfill `parseHeaderRecord`, `parseSectionsRecord`, and `validateReportRecord` respectively; all 3 records are independent of all 52 implementation declarations (`Cone.requireIndependent`); all 3 functions are reached in compiled IR of `hard-to-vary` (`Execution.Read.checkStrict`); and all 833 specification declarations depend only on `[propext, Classical.choice, Quot.sound]`.
-- **Assumed / Unproved Boundary:** Lean `v4.36.0` kernel and runtime, `HardToVary.CLI` / `HardToVary.History` / `HardToVary.Main` I/O, JSON formatting, history JSONL persistence, template output, `scripts/hard-to-vary.sh`, and the factual accuracy of external solver/empirical evidence pasted into reports.
+- **Proved (`HardToVaryCore` + `HardToVarySpecification`):** `parseHeader`, `parseSections`, and `validateReport` fulfill `parseHeaderRecord`, `parseSectionsRecord`, and `validateReportRecord` respectively; all 3 records are independent of all 49 implementation declarations (`Cone.requireIndependent`); all 3 functions are reached in compiled IR of `hard-to-vary` (`Execution.Read.checkStrict`); and all 830 specification declarations depend only on `[propext, Classical.choice, Quot.sound]`.
+- **Proved (`HardToVaryCLI`):** `formalProofTemplate_valid` and `empiricalTemplate_valid` prove both starter skeletons pass `HardToVary.Validate.auditReport`; `parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`, and `summarizeHistory_*` prove pure JSONL history round-trip and summary count-conservation invariants.
+- **Assumed / Unproved Boundary (Open Proof Obligations):** Lean `v4.36.0` kernel and runtime, `HardToVary.CLI` / `HardToVary.History` / `HardToVary.Main` filesystem/stdin/stdout/env/clock I/O, CLI argument parsing, JSON/text report and stats rendering, `scripts/hard-to-vary.sh`, and the factual accuracy of external solver/empirical evidence pasted into reports.

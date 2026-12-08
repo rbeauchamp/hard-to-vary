@@ -102,7 +102,8 @@ Every Lean 4 artifact in `rbeauchamp/hard-to-vary` adheres to the strictest veri
 `hard-to-vary` makes explicit what is proved versus what stays assumed:
 
 - **Proved (`HardToVaryCore` + `specification/`):** Structural properties of the five explanation obligations (`HardToVary.Obligations`), closed-subset YAML header parsing (`parseHeader`), closed Markdown section extraction (`parseSections`), and fail-closed `FORMAL_PROOF` / `EMPIRICAL` + anti-quitting report validation invariants (`validateReport`).
-- **Trusted Computing Base (Assumed):** Lean `v4.36.0` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`), the thin `HardToVaryCLI` filesystem/JSON/history/template harness (`HardToVary.{History,CLI,Main}`), the POSIX `sh` release launcher (`scripts/hard-to-vary.sh`), Antigravity's plugin loader, and the factual integrity of external empirical outputs pasted into `EMPIRICAL` reports.
+- **Proved (`HardToVaryCLI`):** Template validity of `formalProofTemplate` and `empiricalTemplate` under `HardToVary.Validate.auditReport` (`formalProofTemplate_valid`, `empiricalTemplate_valid`), JSONL history entry single-line/round-trip invariants (`parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`), and `summarizeHistory` count-conservation invariants.
+- **Trusted Computing Base (Assumed / Open Proof Obligations):** Lean `v4.36.0` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`), the thin `HardToVaryCLI` I/O, argument-dispatch, and JSON/text output-formatting shell (`HardToVary.{History,CLI,Main}`), the POSIX `sh` release launcher (`scripts/hard-to-vary.sh`), Antigravity's plugin loader, and the factual integrity of external empirical outputs pasted into `EMPIRICAL` reports.
 
 ---
 

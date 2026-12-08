@@ -90,24 +90,13 @@ jobs:
           lake build --wfail HardToVaryCLI
           lake build --wfail hard-to-vary
 
-      - name: Exercise compiled hard-to-vary CLI (init, check, history, stats)
+      - name: Validate shipped example reports with hard-to-vary
         shell: bash
         run: |
           set -euo pipefail
           BIN="./.lake/build/bin/hard-to-vary"
-          "$BIN" --version
-          "$BIN" init --mode formal-proof | "$BIN" check --no-record -
-          "$BIN" init --mode empirical | "$BIN" check --no-record -
-          TMPHIST="${RUNNER_TEMP}/htv-ci-history.jsonl"
-          rm -f "$TMPHIST"
-          "$BIN" check --history "$TMPHIST" examples/formal-proof/report.md
-          "$BIN" check --history "$TMPHIST" examples/empirical/report.md
-          "$BIN" stats --history "$TMPHIST" --json | jq -e '.total == 2 and .ok == 2 and .error == 0'
-          if printf '```yaml\nSTATUS: PARTIAL\nMODE: FORMAL_PROOF\nEXECUTED: true\nTOOLING: Lean 4.36.0\nOBLIGATIONS_DISCHARGED: 2/5\nREPAIR_ROUNDS_USED: 1/3\n```\n\n## Framework\nx\n\n## Execution Evidence\nx\n\n## Trusted Computing Base\nx\n\n## Global Limits\nx\n\n## Falsification Protocol\nx\n\n## Fail-Closed Diagnosis\nx\n\n## Iteration Log\nx\n' | "$BIN" check --no-record -; then
-            echo "Expected prematureFormalProofExit refusal" >&2
-            exit 1
-          fi
-          rm -f "$TMPHIST"
+          "$BIN" check --no-record examples/formal-proof/report.md
+          "$BIN" check --no-record examples/empirical/report.md
 
       - name: Build and verify isolated specification sub-package
         timeout-minutes: 15

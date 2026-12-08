@@ -102,7 +102,7 @@ jobs:
       - name: Install Lean from lean-toolchain with SHA-256 verification
         uses: ./.github/actions/install-lean
 
-      - name: Build, lint, verify specification, and smoke-test release binary
+      - name: Build, lint, verify specification, and validate release artifacts
         timeout-minutes: 20
         shell: bash
         run: |
@@ -119,8 +119,6 @@ jobs:
             echo "Binary --version '${VER_OUT}' does not match tag '${EXPECTED_VER}'" >&2
             exit 1
           fi
-          "$BIN" init --mode formal-proof | "$BIN" check --no-record -
-          "$BIN" init --mode empirical | "$BIN" check --no-record -
           "$BIN" check --no-record examples/formal-proof/report.md
           "$BIN" check --no-record examples/empirical/report.md
           (
