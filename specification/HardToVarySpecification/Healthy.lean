@@ -113,11 +113,15 @@ def HealthySectionsInput (input : String) : Prop :=
     BalancedBody preamble ∧
     SectionBlocks rest titles
 
+def isNoneTooling (s : String) : Prop :=
+  s.toList.map Char.toLower = ['n', 'o', 'n', 'e']
+
 def requiredForHeader (h : Header) : List SectionKind :=
   [ .framework, .trustedComputingBase, .globalLimits, .falsificationProtocol ] ++
     (if h.executed = true ∨ h.status = .verified then [.executionEvidence] else []) ++
-    (if h.mode = .hybridPathology ∧ h.status = .verified then [.codePremiseChecks] else []) ++
-    (if h.status = .verified then [.minimality, .localRigidity, .novelReach] else []) ++
+    (if h.mode = .hybridPathology then [.codePremiseChecks] else []) ++
+    (if h.status = .verified ∨ h.mode = .hybridPathology then [.minimality, .novelReach] else []) ++
+    (if h.status = .verified then [.localRigidity] else []) ++
     (if h.status = .partial_ ∨ h.status = .failed then [.failClosedDiagnosis] else [])
 
 def HealthyReport (r : Report) : Prop :=
@@ -126,7 +130,7 @@ def HealthyReport (r : Report) : Prop :=
   isSingleLineTooling r.header.tooling ∧
   (r.header.executed = false → r.header.tooling = "none") ∧
   (r.header.status = .verified →
-    r.header.executed = true ∧ r.header.tooling ≠ "none" ∧ r.header.obligationsDischarged = 5) ∧
+    r.header.executed = true ∧ ¬ isNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5) ∧
   (r.header.status = .partial_ ∨ r.header.status = .failed →
     r.header.obligationsDischarged < 5) ∧
   (r.sections.map (·.kind)).Nodup ∧

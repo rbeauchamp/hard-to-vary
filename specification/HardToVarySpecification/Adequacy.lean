@@ -61,6 +61,9 @@ theorem healthy_hasNonWhitespace_iff (s : String) :
 theorem healthy_isSingleLineTooling_iff (s : String) :
     Healthy.isSingleLineTooling s ↔ Records.ValidToolingString s := Iff.rfl
 
+theorem healthy_isNoneTooling_iff (s : String) :
+    Healthy.isNoneTooling s ↔ Records.IsNoneTooling s := Iff.rfl
+
 theorem healthy_leadingBackticks_eq (cs : List Char) :
     Healthy.leadingBackticksChars cs = Records.leadingBackticks cs := by
   induction cs with
@@ -2193,7 +2196,7 @@ theorem validReport_total (r : Report) :
     · by_cases htool : ValidToolingString r.header.tooling
       · by_cases hunex : r.header.executed = false → r.header.tooling = "none"
         · by_cases hver : r.header.status = .verified →
-              r.header.executed = true ∧ r.header.tooling ≠ "none" ∧ r.header.obligationsDischarged = 5
+              r.header.executed = true ∧ ¬ IsNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5
           · by_cases hnonver : r.header.status = .partial_ ∨ r.header.status = .failed →
                 r.header.obligationsDischarged < 5
             · by_cases hnd : (r.sections.map (·.kind)).Nodup
@@ -2219,7 +2222,7 @@ theorem validReport_total (r : Report) :
                 cases hexB : r.header.executed
                 · exact absurd hexB hex
                 · rfl
-              by_cases hnone : r.header.tooling = "none"
+              by_cases hnone : IsNoneTooling r.header.tooling
               · exact .inr ⟨.verifiedWithNoneTooling, .verifiedWithNoneTooling hst hnone⟩
               · by_cases hfive : r.header.obligationsDischarged = 5
                 · exact absurd ⟨hexT, hnone, hfive⟩ hbad
@@ -2280,11 +2283,13 @@ def sampleInvalidReport : Report where
   sections := []
 
 theorem sampleValidReport_valid : ValidReport sampleValidReport := by
-  refine ⟨by decide, by decide, ?_, by decide, by decide, by decide, by decide, ?_, ?_⟩
+  refine ⟨by decide, by decide, ?_, by decide, ?_, by decide, by decide, ?_, ?_⟩
   · refine ⟨by decide, fun c hc => ?_, by decide, by decide⟩
     simp only [sampleValidReport, sampleHeader, String.reduceToList, List.mem_cons,
       List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  · intro _
+    exact ⟨rfl, by unfold IsNoneTooling; decide, rfl⟩
   · intro s hs
     simp only [sampleValidReport, List.mem_cons, List.not_mem_nil, or_false] at hs
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -2301,7 +2306,7 @@ theorem sampleInvalidReport_noExec :
 
 theorem sampleInvalidReport_noneTooling :
     ValidationRefusal sampleInvalidReport .verifiedWithNoneTooling :=
-  .verifiedWithNoneTooling rfl rfl
+  .verifiedWithNoneTooling rfl (by unfold IsNoneTooling; decide)
 
 theorem sampleInvalidReport_not_healthy : ¬ Healthy.HealthyReport sampleInvalidReport :=
   validationRefusal_classified _ _ sampleInvalidReport_noExec
@@ -2554,5 +2559,28 @@ theorem validateReport_reason_classified :
   intro f r err hf herr
   have href := hf.2 _ (List.mem_cons_of_mem _ List.mem_cons_self) r err herr
   exact ⟨href, validationRefusal_classified r err href⟩
+
+theorem validateReport_refuses_verified_mixedCase_none
+    (f : ValidateReportFn) (hf : validateReportRecord.Meets f)
+    (r : Report) (hst : r.header.status = .verified)
+    (htool : r.header.tooling = "None" ∨ r.header.tooling = "NONE") :
+    f r ≠ .ok () := by
+  intro hok
+  have hv := hf.2 _ List.mem_cons_self r hok
+  have hnotNone := (hv.2.2.2.2.1 hst).2.1
+  rcases htool with ht | ht <;> rw [ht] at hnotNone <;> exact hnotNone (by unfold IsNoneTooling; decide)
+
+theorem validateReport_hybrid_partial_requires_band2_sections
+    (f : ValidateReportFn) (hf : validateReportRecord.Meets f)
+    (r : Report) (hmode : r.header.mode = .hybridPathology)
+    (hok : f r = .ok ()) :
+    SectionKind.codePremiseChecks ∈ r.sections.map (·.kind) ∧
+    SectionKind.minimality ∈ r.sections.map (·.kind) ∧
+    SectionKind.novelReach ∈ r.sections.map (·.kind) := by
+  have hv := hf.2 _ List.mem_cons_self r hok
+  have hreq := hv.2.2.2.2.2.2.2.2
+  exact ⟨hreq .codePremiseChecks hmode,
+    hreq .minimality (Or.inr hmode),
+    hreq .novelReach (Or.inr hmode)⟩
 
 end HardToVarySpecification.Adequacy

@@ -300,13 +300,16 @@ def parseSectionsRecord : IntentRecord ParseSectionsFn where
     [ ⟨"ValidSections", String × List Section, fun p => ValidSections p.1 p.2⟩
     , ⟨"SectionsRefusal", String × SectionsError, fun p => SectionsRefusal p.1 p.2⟩ ]
 
+def IsNoneTooling (s : String) : Prop :=
+  s.toList.map Char.toLower = ['n', 'o', 'n', 'e']
+
 def RequiredSection (h : Header) : SectionKind → Prop
   | .framework => True
   | .executionEvidence => h.executed = true ∨ h.status = .verified
-  | .codePremiseChecks => h.mode = .hybridPathology ∧ h.status = .verified
-  | .minimality => h.status = .verified
+  | .codePremiseChecks => h.mode = .hybridPathology
+  | .minimality => h.status = .verified ∨ h.mode = .hybridPathology
   | .localRigidity => h.status = .verified
-  | .novelReach => h.status = .verified
+  | .novelReach => h.status = .verified ∨ h.mode = .hybridPathology
   | .trustedComputingBase => True
   | .globalLimits => True
   | .falsificationProtocol => True
@@ -318,7 +321,7 @@ def ValidReport (r : Report) : Prop :=
   ValidToolingString r.header.tooling ∧
   (r.header.executed = false → r.header.tooling = "none") ∧
   (r.header.status = .verified →
-    r.header.executed = true ∧ r.header.tooling ≠ "none" ∧ r.header.obligationsDischarged = 5) ∧
+    r.header.executed = true ∧ ¬ IsNoneTooling r.header.tooling ∧ r.header.obligationsDischarged = 5) ∧
   (r.header.status = .partial_ ∨ r.header.status = .failed →
     r.header.obligationsDischarged < 5) ∧
   (r.sections.map (·.kind)).Nodup ∧
@@ -345,7 +348,7 @@ inductive ValidationRefusal (r : Report) : ValidationError → Prop where
       ValidationRefusal r .verifiedWithoutExecution
   | verifiedWithNoneTooling :
       r.header.status = .verified →
-      r.header.tooling = "none" →
+      IsNoneTooling r.header.tooling →
       ValidationRefusal r .verifiedWithNoneTooling
   | verifiedIncompleteObligations :
       r.header.status = .verified →
