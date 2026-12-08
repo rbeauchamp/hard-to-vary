@@ -43,6 +43,18 @@ no-comments check
 
 Contributions adding adapters for additional coding-agent harnesses or worked examples in new scientific and engineering domains are welcome! Open an issue first to align on placement and invariants so the core remains compact, zero-dependency, and fail-closed.
 
+## Documentation SSOT Ownership Map
+
+To prevent prose duplication and drift across releases, each documentation file owns one distinct responsibility and links rather than copies material owned elsewhere:
+
+| File | Authoritative Scope (SSOT) |
+| :--- | :--- |
+| [README.md](README.md) | Plain-English landing overview, 1-step Antigravity plugin install/update, default `/verify-explanation` usage, and outbound links |
+| [SPEC.md](SPEC.md) | Normative protocol, four mathematical instruments, two-mode routing, closed report grammar, CLI reference, Lean verification stack, and Trusted Computing Base |
+| [GOVERNANCE.md](GOVERNANCE.md) | Maintainer authority, contribution roles, decision-making, branch protection, and release governance |
+| [rules/AGENTS.md](rules/AGENTS.md) | Compact always-loaded mission-critical activation gate and brief mode/CLI pointers (no YAML frontmatter) |
+| [skills/verify-explanation/SKILL.md](skills/verify-explanation/SKILL.md) | Active step-by-step agent execution workflow for running an audit and validating the report |
+
 ## Security & Conduct
 
 - Report security or soundness vulnerabilities privately per [SECURITY.md](SECURITY.md).

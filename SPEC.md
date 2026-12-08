@@ -1,39 +1,34 @@
 # Hard-to-Vary Formal Explanation Specification (`v0.1.0`)
 
-## Plain-English Overview
-
-A fluent story is cheap. Anyone inspecting a failed experiment, a broken continual-learning agent, or a subtle software bug can point at half a dozen suspicious lines and weave a plausible narrative that fits what already happened. David Deutsch's insight in *The Beginning of Infinity* cuts cleanly through stories: **a good explanation is hard to vary**. Every component carries real weight; changing any essential part breaks the account; and the explanation reaches beyond the facts used to build it, making sharp new predictions that reality can refute.
-
-Good explanations matter because they:
-
-1. **Have reach beyond the original problem** — predicting unseen observables and holding outside the exact case that prompted them.
-2. **Enable reliable error correction** — isolating exactly which premise or mechanism failed so fixes close whole defect classes instead of patching symptoms.
-3. **Make technology and wealth possible** — turning fragile guesswork into dependable invariants that builders can compose safely.
-4. **Protect against dogma and authority** — letting compilers, formal solvers, and held-out observations decide what stands, rather than prestige or rhetoric.
-
-This specification translates that philosophy into a concrete, Lean-first, fail-closed verification contract for **mission-critical explanations** across any domain.
+This specification defines the normative protocol, mathematical instruments, closed report grammar, CLI reference, Lean verification stack, and Trusted Computing Base for `hard-to-vary`. For a plain-English overview and one-step Antigravity plugin installation, see [README.md](README.md#overview).
 
 ---
 
 ## 1. Mission-Critical Scope Gate
 
-This protocol is intentionally **not** a default gate for routine edits, typo fixes, or ordinary pull requests. Apply it when an explanation governs a high-cost, multi-week, scientific, or trust-boundary decision:
+This protocol is intentionally **not** a default gate for routine edits, typo fixes, or ordinary pull requests. Apply it only when an explanation governs a high-cost, multi-week, scientific, or trust-boundary decision:
 
-1. **Post-diagnostic scientific autopsies** explaining why an agent, model, or complex system failed before redesigning it.
-2. **Pre-formalization discovery or clearance claims** explaining *why* a candidate mechanism works and proving no component is dead weight before investing formalization effort.
-3. **Trust-boundary, soundness, or security root-cause analyses** proving why a verifier bypass, proof hole, or security defect happened and why the fix closes the defect class.
+1. **Production incidents and complex system autopsies** diagnosing why a service, distributed system, simulation, or learning agent failed before redesigning it.
+2. **Trust-boundary, soundness, or security root-cause analyses** establishing why a verifier bypass, proof hole, or security defect happened and why the repair closes the entire defect class.
+3. **Costly architecture or pre-formalization discovery claims** explaining *why* a candidate mechanism works, testing whether every component carries causal load, and stating an explicit refuter before investing weeks of engineering or formalization effort.
 4. **Explicit user request** (`/verify-explanation`).
 
 ---
 
-## 2. Two-Mode Routing: Formal Proof vs. Empirical (Preventing the Surrogate-Model Mirage)
+## 2. Two-Mode Routing & Four Mathematical Instruments
 
-Different systems demand different verification architectures—corresponding directly to the classic engineering distinction between **Verification** (*"Did we build it right?"* — formal proof over exact semantics) and **Validation** (*"Did we build the right thing / how does reality behave?"* — empirical checks against uninspected reality). Trying to force an SMT solver to prove a 500,000-step stochastic average from 8,500 lines of code creates a dangerous failure mode—the **Surrogate-Model Mirage**—where an agent invents a simplified toy cartoon, mechanically proves `5/5` inside the cartoon, and hides the entire gap between cartoon and reality inside the Trusted Computing Base.
+Different systems demand different verification architectures—mirroring the classic engineering distinction between **Verification** (*"Did we build it right?"* — formal proof over exact semantics) and **Validation** (*"Did we build the right thing / how does reality behave?"* — empirical checks against uninspected reality). Forcing an SMT solver to prove a long-horizon stochastic or complex production system invites the **Surrogate-Model Mirage**: inventing a simplified toy cartoon, mechanically proving `5/5` inside the cartoon, and hiding the real gap inside assumptions.
 
-`hard-to-vary` therefore enforces an explicit two-mode split:
+`hard-to-vary` draws on **four complementary mathematical instruments**, matched to the domain rather than forced uniformly:
+
+1. **Formal Verification & Abductive/Contrastive Duality (AXp / CXp):** Kernel-checked proofs, witness models, subset-minimal abductive cores, and dual contrastive countermodels where exact semantics can be formalized directly.
+2. **Halpern–Pearl Structural Causal Models (SCMs) & Counterfactual Interventions:** Single-defect $do$-interventions and equal-budget subtractive ablations testing whether each retained premise is causally necessary rather than dead weight.
+3. **Minimum Description Length (MDL) & Structural Identifiability:** Evaluating two-part complexity $C(H) + C(O \mid H)$ to rule out lookup-table memorization ($H := O$) and running pre-registered perturbation sweeps to expose unidentifiable free parameters.
+4. **Diagnostic Rival-Splitting Out-of-Sample Testing:** Stating competing candidate explanations up front and locking at least one sharp prediction $O_{\text{novel}}$ tested against uninspected held-out telemetry or unseen environments to separate $H$ from rival accounts.
 
 ### Mode A: `FORMAL_PROOF` (Verification — Discrete, Logical, Static, and Formal Systems)
-Use when the real semantics of the target system can be encoded directly in Lean 4, Z3, TLA+, or another formal solver without simplifying away the behavior under study.
+
+Use for security boundaries, parsers, protocols, static analyzers, state machines, and formal specifications whose real semantics can be encoded directly in Lean 4, Z3, TLA+, or another formal solver without simplifying away the behavior under study.
 
 All **five obligations** are discharged mechanically over a locked explanatory framework $\mathcal{F} = (\mathcal{L}_{\text{obs}}, \mathcal{L}_{\text{theo}}, \Gamma, O, \mathcal{H}, C, \subsetneq, \delta)$:
 
@@ -43,16 +38,17 @@ All **five obligations** are discharged mechanically over a locked explanatory f
 4. **Local Rigidity (Hard to Vary):** $\forall H' \in \delta(H),\ \exists \mathcal{M}_{H'},\ \mathcal{M}_{H'} \models \Gamma \cup \{H', \neg O\}$ (non-trivial perturbations excluding gauge symmetries break entailment; any surviving free parameter is explicitly flagged).
 5. **Non-Trivial Reach (Novelty):** $\exists O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$ such that $\Gamma \cup \{H\} \vdash O_{\text{novel}}$, $\Gamma \cup \{O\} \not\vdash O_{\text{novel}}$ (proved via countermodel $\mathcal{M} \models \Gamma \cup \{O, \neg O_{\text{novel}}\}$), and $O_{\text{novel}}$ is non-tautological without increasing $C(H)$.
 
-### Mode B: `EMPIRICAL` (Validation — Stochastic, Empirical, and Long-Horizon Dynamical Systems)
-Use for continual-learning agents, large simulations, physical experiments, or noisy traces where macro-level behavior cannot be derived end-to-end by an SMT solver from the full codebase.
+### Mode B: `EMPIRICAL` (Validation — Production Systems, Simulations, and Stochastic/Empirical Systems)
 
-Surrogate-model `VERIFIED 5/5` shortcuts are **explicitly forbidden**. Instead, each obligation is discharged honestly at the layer where real evidence exists:
+Use for production services, distributed workloads, simulations, scientific experiments, noisy traces, or adaptive/learning agents where macro-level behavior cannot be derived end-to-end by an SMT solver from the full codebase.
 
-1. **Consistency & Code-Level Premises (Machine-Checked):** Every local algebraic, constant, type, or control-flow premise in $H$ is mechanically checked directly against the real executing source code (Lean 4 lemmas or exact IEEE-754/AST decoding—zero unverified hand arithmetic).
-2. **Adequacy (Code-Grounded Mechanism):** Connects the machine-checked premises to the observed explanandum $O$ while explicitly separating proved code facts from dynamical projections in the Trusted Computing Base.
-3. **Minimality (Halpern–Pearl Counterfactuals / Subtractive Ablations):** Discharged via single-defect counterfactual $do$-interventions (in a clean off-repo mirror) or equal-budget subtractive double ablations showing each retained component carries weight and removing dead weight does not tie or beat $H$.
-4. **Local Rigidity (Perturbation Sweeps & Tight Boundaries):** Discharged via pre-registered perturbation grids (hyperparameter width, scale ladders, numeric precision shadow parity, and boundary-tightness checks) flagging every free parameter that survives perturbation.
-5. **Non-Trivial Reach ($O_{\text{novel}}$ on Uninspected Observables — Mandatory):** States at least one sharp, quantitative prediction $O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$ *not* used to construct $H$ and checks it against held-out uninspected raw telemetry (zero extra tuning) or out-of-family unseen environments.
+Surrogate-model `VERIFIED 5/5` shortcuts are **explicitly forbidden**. Instead, each obligation is evaluated honestly at the layer where real evidence exists:
+
+1. **Consistency & Code-Level Premises (Machine-Checked):** Every local algebraic, constant, type, or control-flow premise in $H$ is mechanically checked directly against the real executing source code (Lean 4 lemmas or exact AST/arithmetic checks—zero unverified hand arithmetic).
+2. **Adequacy (Code-Grounded Mechanism):** Connects the checked code premises to the observed explanandum $O$ while explicitly separating checked code facts from runtime/dynamical projections in the Trusted Computing Base.
+3. **Minimality (Halpern–Pearl Counterfactuals / Subtractive Ablations):** Discharged via controlled single-defect $do$-interventions or equal-budget subtractive ablations showing each retained causal premise carries weight and removing dead weight does not tie or beat $H$.
+4. **Local Rigidity (Perturbation Sweeps & Identifiability):** Discharged via pre-registered perturbation grids (parameter width, load/scale ladders, precision parity, and boundary-tightness checks) flagging every free parameter that survives perturbation.
+5. **Non-Trivial Reach (Rival-Splitting $O_{\text{novel}}$ on Uninspected Observables — Mandatory):** States at least one sharp, quantitative prediction $O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$ *not* used to construct $H$ that distinguishes $H$ from named rival hypotheses, and checks it against held-out uninspected telemetry (zero retuning) or unseen environments.
 
 ---
 
@@ -99,12 +95,12 @@ Outside fenced code blocks, the report declares top-level sections using `## <He
 
 | Required Heading | Required When | Purpose |
 | :--- | :--- | :--- |
-| `## Framework` | Always | Locked Phase-1 $\mathcal{F}$ ($\mathcal{L}_{\text{obs}}$, $\mathcal{L}_{\text{theo}}$, $\Gamma$, $O$, $\mathcal{H}$, $C$, $\subsetneq$, $\delta$, manifest/digest) |
+| `## Framework` | Always | Locked Phase-1 $\mathcal{F}$ ($\mathcal{L}_{\text{obs}}$, $\mathcal{L}_{\text{theo}}$, $\Gamma$, $O$, competing hypotheses, $\mathcal{H}$, $C$, $\subsetneq$, $\delta$, manifest/digest) |
 | `## Execution Evidence` | Always when `EXECUTED: true` or `STATUS: VERIFIED` | Exact commands run and captured raw `stdout`/`stderr` verdicts |
 | `## Code Premise Checks` | Always when `MODE: EMPIRICAL` | Machine-checked verification of code-level algebraic/constant/control-flow premises against executing source |
 | `## Minimality` | Always when `STATUS: VERIFIED` or `MODE: EMPIRICAL` | Obligation 3 countermodels (`FORMAL_PROOF`) or Halpern–Pearl $do$-interventions / subtractive ablations (`EMPIRICAL`) |
 | `## Local Rigidity` | Always when `STATUS: VERIFIED` | Obligation 4 $\delta$-perturbation countermodels (`FORMAL_PROOF`) or perturbation sweeps & surviving free parameters (`EMPIRICAL`) |
-| `## Novel Reach` | Always when `STATUS: VERIFIED` or `MODE: EMPIRICAL` | Obligation 5 $O_{\text{novel}}$ entailment + non-entailment countermodel (`FORMAL_PROOF`) or held-out unseen observable verification (`EMPIRICAL`) |
+| `## Novel Reach` | Always when `STATUS: VERIFIED` or `MODE: EMPIRICAL` | Obligation 5 $O_{\text{novel}}$ entailment + non-entailment countermodel (`FORMAL_PROOF`) or rival-splitting held-out unseen observable verification (`EMPIRICAL`) |
 | `## Trusted Computing Base` | Always | Every unproved axiom in $\Gamma$, abstraction/encoding boundary, and adversarial challenges to $\delta$ |
 | `## Global Limits` | Always | Where local proofs stop (Quine–Duhem underdetermination outside $\mathcal{H}$, incompleteness, finite-sample limits) |
 | `## Falsification Protocol` | Always | Exact empirical or formal observation $\neg O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$ that refutes $H$ |
@@ -123,9 +119,49 @@ Outside fenced code blocks, the report declares top-level sections using `## <He
 6. If `EXECUTED = false`, then `STATUS` MUST NOT be `VERIFIED` and `TOOLING` MUST equal `"none"`.
 7. If `MODE = FORMAL_PROOF`, `EXECUTED = true`, and `STATUS != VERIFIED`, then either `REPAIR_ROUNDS_USED = 3/3` or `EARLY_STOP` is declared (`prematureFormalProofExit`).
 
-### 4.4 CLI Commands & Privacy-Safe History Telemetry
+### 4.4 CLI Commands, Launcher & Privacy-Safe History Telemetry
+
+`scripts/hard-to-vary.sh` resolves an installed `hard-to-vary` binary, downloads the SHA-256-verified prebuilt release binary (`darwin-arm64` or `linux-x86_64`) when configured, or falls back to `lake build --wfail hard-to-vary` when Lean 4 (`leanprover/lean4:v4.36.0`) is installed.
+
+```sh
+# Print a ready-to-fill valid report skeleton
+scripts/hard-to-vary.sh init --mode formal-proof > report.md
+scripts/hard-to-vary.sh init --mode empirical > report.md
+
+# Audit a report fail-closed (also accepts '-' for stdin, --json, --no-record, --history <path>)
+scripts/hard-to-vary.sh check examples/formal-proof/report.md
+scripts/hard-to-vary.sh check examples/empirical/report.md --json
+
+# View privacy-safe local verification statistics (zero report prose, paths, or secrets stored)
+scripts/hard-to-vary.sh stats
+scripts/hard-to-vary.sh stats --json
+```
+
+Command contract:
 
 - `hard-to-vary check <file|-> [--json] [--no-record] [--history <path>]` (alias `audit`): Audits a report fail-closed (exit `0` on valid, exit `1` on invalid). Unless `--no-record` is passed, appends one privacy-safe JSONL summary line to `${XDG_DATA_HOME:-$HOME/.local/share}/hard-to-vary/history.jsonl` (overridable via `--history <path>`) recording ONLY `ts_unix`, sanitized cwd basename `project`, closed enums (`mode`, `status`, `early_stop`, `verdict`, `error_code`), boolean `executed`, and counts (`obligations_discharged`, `repair_rounds_used`)—never report prose, file paths, tooling free text, or secrets.
 - `hard-to-vary init --mode <formal-proof|empirical>`: Prints a ready-to-fill valid report skeleton to `stdout` that passes `hard-to-vary check --no-record -` immediately (`STATUS: PARTIAL`, `EXECUTED: false`, `0/5`).
 - `hard-to-vary stats [--history <path>] [--json]`: Summarizes recorded history (total checks, `ok`/`error`, counts by `mode` and `status`, mean `repair_rounds_used`, `early_stop` counts, and top `error_code` frequencies).
 - `hard-to-vary --version` / `hard-to-vary --help`: Displays binary/Lean version or usage.
+
+---
+
+## 5. Lean-First Verification Stack & Library Usage
+
+Every Lean 4 artifact in `rbeauchamp/hard-to-vary` adheres to a strict formal engineering baseline (`test_policy: forbid`—zero unit tests substituted for proofs):
+
+- **Kernel-Checked Core (`HardToVaryCore` / `HardToVary`):** Pure Lean `v4.36.0` definitions and theorems with zero Mathlib or specification dependencies, linted under [`rbeauchamp/regula`](https://github.com/rbeauchamp/regula) (`standard-logical`: zero `sorry`, custom axioms, panics, `partial`, or `unsafe`). Lean 4 projects can depend directly on `HardToVary` in `lakefile.toml` to import `ExplanatoryFramework`, `HardToVaryExplanation`, `CodePremiseCert`, and structural theorems.
+- **Intent-First Isolated Specifications (`specification/`):** Standalone Lake sub-package using [`rbeauchamp/lean-intent`](https://github.com/rbeauchamp/lean-intent) (`O1–O5`, `OPair`, interim degenerate/attack proofs for composite types, independent bidirectional blind second-model comparisons, direct owner `OwnersLog` confirmation, `Cone`, `Implementation`, `Required`, `Execution.Read.checkStrict`, and axiom auditing via `lake exe spec-check`—see [specification/README.md](specification/README.md)) so the shipped `hard-to-vary` binary carries zero specification dependency weight.
+- **Zero Lean Comments (`rbeauchamp/lean-no-comments`):** Enforces `0` comments across all four Lean comment forms (`--`, `/- -/`, `/-- -/`, `/-! -/`) in both root and `specification/` workspaces.
+- **Zero Python in the Shipped Package:** Core library, CLI, history/stats engine, and plugin installer use Lean 4 and POSIX `sh` exclusively.
+
+---
+
+## 6. Trusted Computing Base, Boundaries & Harness Support
+
+`hard-to-vary` separates machine-checked guarantees from assumed boundaries explicitly:
+
+- **Proved (`HardToVaryCore` + `specification/`):** Structural properties of the five explanation obligations (`HardToVary.Obligations`), closed-subset YAML header parsing (`parseHeader`), closed Markdown section extraction (`parseSections`), and fail-closed `FORMAL_PROOF` / `EMPIRICAL` + anti-quitting report validation invariants (`validateReport`).
+- **Proved (`HardToVaryCLI`):** Template validity of `formalProofTemplate` and `empiricalTemplate` under `HardToVary.Validate.auditReport` (`formalProofTemplate_valid`, `empiricalTemplate_valid`), JSONL history entry single-line/round-trip invariants (`parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`), and `summarizeHistory` count-conservation invariants.
+- **Trusted Computing Base (Assumed / Open Proof Obligations):** Lean `v4.36.0` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`), the thin `HardToVaryCLI` I/O, argument-dispatch, and JSON/text output-formatting shell (`HardToVary.{History,CLI,Main}`), the POSIX `sh` release launcher (`scripts/hard-to-vary.sh`), Antigravity's plugin loader, and the factual integrity of external empirical outputs pasted into `EMPIRICAL` reports.
+- **Harness Support:** First-class plugin packaging ships for Antigravity (`agy`). This specification, the Lean 4 library, and the compiled `hard-to-vary` CLI are harness-agnostic; community pull requests adding adapters for other coding-agent harnesses or worked examples are welcome under [CONTRIBUTING.md](CONTRIBUTING.md).

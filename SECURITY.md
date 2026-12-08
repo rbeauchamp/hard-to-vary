@@ -21,7 +21,7 @@ Please report security and soundness vulnerabilities **privately** using [GitHub
 
 ## Out-of-Scope / Trusted Computing Base Assumptions
 
-As documented in [README.md](README.md#trusted-computing-base-and-boundaries) and [SPEC.md](SPEC.md), the following lie in the explicit Trusted Computing Base rather than `hard-to-vary`'s proved guarantees:
+As documented in [SPEC.md](SPEC.md#6-trusted-computing-base-boundaries--harness-support), the following lie in the explicit Trusted Computing Base rather than `hard-to-vary`'s proved guarantees:
 
 - Lean 4's kernel (`leanprover/lean4:v4.36.0`), standard axioms (`propext`, `Classical.choice`, `Quot.sound`), and C compiler/linker.
 - The semantic honesty of external tool outputs or held-out empirical measurements pasted into a Mode-B report (the validator verifies structural completeness and contract invariants, not physical reality outside the host).
