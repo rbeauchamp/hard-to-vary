@@ -1,0 +1,31 @@
+name = "hard_to_vary_specification"
+defaultTargets = ["HardToVarySpecification"]
+lintDriver = "regula/lint"
+lintDriverArgs = ["standard-logical"]
+
+[[require]]
+name = "lean-intent"
+git = "https://github.com/rbeauchamp/lean-intent"
+rev = "v0.5.0"
+
+[[require]]
+name = "regula"
+git = "https://github.com/rbeauchamp/regula"
+rev = "v0.17.4"
+
+[[require]]
+name = "hard-to-vary"
+path = ".."
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.redundantVisibility = true
+linter.omit = true
+linter.extra.dupNamespace = true
+linter.extra.unnecessarySeqFocus = true
+linter.extra.unreachableTactic = true
+
+[[lean_lib]]
+name = "HardToVarySpecification"

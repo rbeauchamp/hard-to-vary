@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/rbeauchamp/regula",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "8e4ca6a38246fffc122cbfeabb409945ddd23959",
+   "name": "regula",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "v0.17.4",
+   "inherited": false,
+   "configFile": "lakefile.toml"}],
+ "name": "«hard-to-vary»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

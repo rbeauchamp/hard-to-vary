@@ -1,0 +1,136 @@
+module
+
+public import HardToVary.Types
+
+@[expose] public section
+
+namespace HardToVarySpecification.Healthy
+
+open HardToVary
+
+def splitLinesAux (acc : List Char) : List Char → List String
+  | [] => [String.ofList acc.reverse]
+  | '\n' :: rest => String.ofList acc.reverse :: splitLinesAux [] rest
+  | c :: rest => splitLinesAux (c :: acc) rest
+
+def dropTrailingCR (s : String) : String :=
+  match s.toList.reverse with
+  | '\r' :: rest => String.ofList rest.reverse
+  | _ => s
+
+def docLines (s : String) : List String :=
+  (splitLinesAux [] s.toList).map dropTrailingCR
+
+def joinLines : List String → String
+  | [] => ""
+  | [x] => x
+  | x :: rest => x ++ "\n" ++ joinLines rest
+
+def hasNonWhitespace (s : String) : Prop :=
+  ∃ c ∈ s.toList, c.isWhitespace = false
+
+def isSingleLineTooling (s : String) : Prop :=
+  s ≠ "" ∧
+    (∀ c ∈ s.toList, c ≠ '\n' ∧ c ≠ '\r' ∧ c ≠ '\x00') ∧
+    (s.toList.head?.map Char.isWhitespace) ≠ some true ∧
+    (s.toList.getLast?.map Char.isWhitespace) ≠ some true
+
+def HealthyHeaderInput (input : String) : Prop :=
+  ∃ statusVal modeVal execVal toolVal obVal repVal headerLines rest,
+    statusVal ∈ ["VERIFIED", "PARTIAL", "FAILED"] ∧
+    modeVal ∈ ["DEDUCTIVE", "HYBRID_PATHOLOGY"] ∧
+    execVal ∈ ["true", "false"] ∧
+    isSingleLineTooling toolVal ∧
+    (execVal = "false" → toolVal = "none") ∧
+    obVal ∈ ["0/5", "1/5", "2/5", "3/5", "4/5", "5/5"] ∧
+    repVal ∈ ["0/3", "1/3", "2/3", "3/3"] ∧
+    docLines input = "```yaml" :: headerLines ++ "```" :: rest ∧
+    headerLines.Perm
+      [ "STATUS: " ++ statusVal
+      , "MODE: " ++ modeVal
+      , "EXECUTED: " ++ execVal
+      , "TOOLING: " ++ toolVal
+      , "OBLIGATIONS_DISCHARGED: " ++ obVal
+      , "REPAIR_ROUNDS_USED: " ++ repVal ]
+
+def leadingBackticksChars : List Char → Nat
+  | '`' :: rest => leadingBackticksChars rest + 1
+  | _ => 0
+
+def fenceOpenCount? (line : String) : Option Nat :=
+  let n := leadingBackticksChars line.toList
+  let rest := line.toList.drop n
+  if n ≥ 3 ∧ '`' ∉ rest then some n else none
+
+def isFenceCloseLine (k : Nat) (line : String) : Prop :=
+  let n := leadingBackticksChars line.toList
+  let rest := line.toList.drop n
+  n ≥ k ∧ rest = []
+
+def isHeadingLine (line : String) : Prop :=
+  ∃ rest, line.toList = '#' :: '#' :: ' ' :: rest
+
+def knownSectionTitle (title : String) : Prop :=
+  title ∈
+    [ "Framework"
+    , "Execution Evidence"
+    , "Code Premise Checks"
+    , "Minimality"
+    , "Local Rigidity"
+    , "Novel Reach"
+    , "Trusted Computing Base"
+    , "Global Limits"
+    , "Falsification Protocol"
+    , "Fail-Closed Diagnosis" ]
+
+inductive BalancedBody : List String → Prop where
+  | nil : BalancedBody []
+  | plain {line rest} :
+      fenceOpenCount? line = none →
+      ¬ isHeadingLine line →
+      BalancedBody rest →
+      BalancedBody (line :: rest)
+  | fenced {openLine inner closeLine rest k} :
+      fenceOpenCount? openLine = some k →
+      (∀ l ∈ inner, ¬ isFenceCloseLine k l) →
+      isFenceCloseLine k closeLine →
+      BalancedBody rest →
+      BalancedBody (openLine :: inner ++ closeLine :: rest)
+
+inductive SectionBlocks : List String → List String → Prop where
+  | nil : SectionBlocks [] []
+  | cons {title body rest titles} :
+      knownSectionTitle title →
+      BalancedBody body →
+      hasNonWhitespace (joinLines body) →
+      SectionBlocks rest titles →
+      title ∉ titles →
+      SectionBlocks (("## " ++ title) :: (body ++ rest)) (title :: titles)
+
+def HealthySectionsInput (input : String) : Prop :=
+  ∃ preamble rest titles,
+    docLines input = preamble ++ rest ∧
+    BalancedBody preamble ∧
+    SectionBlocks rest titles
+
+def requiredForHeader (h : Header) : List SectionKind :=
+  [ .framework, .trustedComputingBase, .globalLimits, .falsificationProtocol ] ++
+    (if h.executed = true ∨ h.status = .verified then [.executionEvidence] else []) ++
+    (if h.mode = .hybridPathology ∧ h.status = .verified then [.codePremiseChecks] else []) ++
+    (if h.status = .verified then [.minimality, .localRigidity, .novelReach] else []) ++
+    (if h.status = .partial_ ∨ h.status = .failed then [.failClosedDiagnosis] else [])
+
+def HealthyReport (r : Report) : Prop :=
+  r.header.obligationsDischarged ≤ 5 ∧
+  r.header.repairRoundsUsed ≤ 3 ∧
+  isSingleLineTooling r.header.tooling ∧
+  (r.header.executed = false → r.header.tooling = "none") ∧
+  (r.header.status = .verified →
+    r.header.executed = true ∧ r.header.tooling ≠ "none" ∧ r.header.obligationsDischarged = 5) ∧
+  (r.header.status = .partial_ ∨ r.header.status = .failed →
+    r.header.obligationsDischarged < 5) ∧
+  (r.sections.map (·.kind)).Nodup ∧
+  (∀ s ∈ r.sections, hasNonWhitespace s.body) ∧
+  (∀ k ∈ requiredForHeader r.header, k ∈ r.sections.map (·.kind))
+
+end HardToVarySpecification.Healthy
