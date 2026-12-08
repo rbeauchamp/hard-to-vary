@@ -37,13 +37,18 @@ jobs:
         run: |
           set -euo pipefail
           sh -n scripts/hard-to-vary.sh
-          shellcheck scripts/hard-to-vary.sh
+          if [ "$(uname -s)" = "Linux" ] || command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/hard-to-vary.sh
+          fi
           jq empty plugin.json .no-comments.json comment-ratchet.json
           test ! -e AGENTS.md
           test -f skills/verify-explanation/SKILL.md
           test -f rules/AGENTS.md
           test -f assets/logo.svg
           test -z "$(git ls-files '*.py')"
+
+      - name: Install Lean from lean-toolchain with SHA-256 verification
+        uses: ./.github/actions/install-lean
 
       - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
         shell: bash
@@ -75,10 +80,7 @@ jobs:
           "$NC_BIN" check --base-ref origin/main
           INV_OUT="$("$NC_BIN" inventory)"
           echo "$INV_OUT"
-          printf '%s\n' "$INV_OUT" | grep -q "0 comment(s), 0 line(s)"
-
-      - name: Install Lean from lean-toolchain with SHA-256 verification
-        uses: ./.github/actions/install-lean
+          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
 
       - name: Build HardToVaryCore, run Regula lint, and build HardToVaryCLI
         timeout-minutes: 15

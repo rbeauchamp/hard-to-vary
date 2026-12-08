@@ -72,7 +72,12 @@ jobs:
           fi
           test -z "$(git ls-files '*.py')"
           sh -n scripts/hard-to-vary.sh
-          shellcheck scripts/hard-to-vary.sh
+          if [ "$(uname -s)" = "Linux" ] || command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/hard-to-vary.sh
+          fi
+
+      - name: Install Lean from lean-toolchain with SHA-256 verification
+        uses: ./.github/actions/install-lean
 
       - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
         shell: bash
@@ -97,10 +102,9 @@ jobs:
           fi
           chmod 0755 "$NC_BIN"
           "$NC_BIN" check --base-ref origin/main
-          "$NC_BIN" inventory | grep -q "0 comment(s), 0 line(s)"
-
-      - name: Install Lean from lean-toolchain with SHA-256 verification
-        uses: ./.github/actions/install-lean
+          INV_OUT="$("$NC_BIN" inventory)"
+          echo "$INV_OUT"
+          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
 
       - name: Build, lint, verify specification, and validate release artifacts
         timeout-minutes: 20
