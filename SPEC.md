@@ -1,4 +1,4 @@
-# Hard-to-Vary Formal Explanation Specification (`v0.1.0`)
+# Hard-to-Vary Formal Explanation Specification (`v0.2.0`)
 
 This specification defines the normative protocol, mathematical instruments, closed report grammar, CLI reference, Lean verification stack, and Trusted Computing Base for `hard-to-vary`. For a plain-English overview and one-step Antigravity plugin installation, see [README.md](README.md#overview).
 

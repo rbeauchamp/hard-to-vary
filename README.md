@@ -1,6 +1,6 @@
 # Hard to Vary
 
-[![CI](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml/badge.svg)](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/badge/release-v0.1.0-blue)](https://github.com/rbeauchamp/hard-to-vary/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
+[![CI](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml/badge.svg)](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/badge/release-v0.2.0-blue)](https://github.com/rbeauchamp/hard-to-vary/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
 
 An Antigravity plugin that stops you and your coding agent from settling for fluent, hand-waving stories when something important breaks—production outages, security flaws, stubborn experiments, or costly design bets. Install it in one command, plug it in, and go; it stays completely out of the way on routine edits.
 

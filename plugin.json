@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "hard-to-vary",
   "displayName": "Hard to Vary",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lean-first formal explanation and falsification framework enforcing Deutsch's hard-to-vary standard (Consistency, Adequacy, Minimality, Local Rigidity, Non-Trivial Reach) on mission-critical explanations.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
