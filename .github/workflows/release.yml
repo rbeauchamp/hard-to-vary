@@ -144,9 +144,19 @@ jobs:
           mkdir -p "$STAGE" dist
           cp .lake/build/bin/hard-to-vary "${STAGE}/hard-to-vary"
           chmod 0755 "${STAGE}/hard-to-vary"
-          COPYFILE_DISABLE=1 tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
-          if tar -tzf "dist/${ARCHIVE}" | grep -E '(^|/)\._' >/dev/null; then
+          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+            COPYFILE_DISABLE=1 tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
+            ARCHIVE_ENTRIES="$(tar -tzf "dist/${ARCHIVE}")"
+          else
+            COPYFILE_DISABLE=1 tar --no-xattrs --no-fflags --no-acls -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
+            ARCHIVE_ENTRIES="$(pax -z -f "dist/${ARCHIVE}")"
+          fi
+          if printf '%s\n' "$ARCHIVE_ENTRIES" | grep -E '(^|/)\._' >/dev/null; then
             echo "Unexpected AppleDouble metadata entry in dist/${ARCHIVE}" >&2
+            exit 1
+          fi
+          if [ "$ARCHIVE_ENTRIES" != "hard-to-vary" ]; then
+            echo "Unexpected archive entries in dist/${ARCHIVE}: ${ARCHIVE_ENTRIES}" >&2
             exit 1
           fi
           (
@@ -264,10 +274,25 @@ jobs:
             "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" \
             "hard-to-vary-${TAG}"
           rm -rf "$PLUGIN_STAGE" "${RUNNER_TEMP}/release-checksums.txt"
-          if tar -tzf "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" | grep -E '(^|/)\._' >/dev/null; then
-            echo "Unexpected AppleDouble metadata entry in release-assets/hard-to-vary-plugin-${TAG}.tar.gz" >&2
-            exit 1
-          fi
+          for release_archive in \
+            "release-assets/hard-to-vary-${TAG}-darwin-arm64.tar.gz" \
+            "release-assets/hard-to-vary-${TAG}-linux-x86_64.tar.gz" \
+            "release-assets/hard-to-vary-plugin-${TAG}.tar.gz"; do
+            ARCHIVE_ENTRIES="$(tar -tzf "$release_archive")"
+            if [ -z "$ARCHIVE_ENTRIES" ]; then
+              echo "Empty release archive: ${release_archive}" >&2
+              exit 1
+            fi
+            if printf '%s\n' "$ARCHIVE_ENTRIES" | grep -E '(^|/)\._' >/dev/null; then
+              echo "Unexpected AppleDouble metadata entry in ${release_archive}" >&2
+              exit 1
+            fi
+            if [ "$release_archive" != "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" ] \
+              && [ "$ARCHIVE_ENTRIES" != "hard-to-vary" ]; then
+              echo "Unexpected archive entries in ${release_archive}: ${ARCHIVE_ENTRIES}" >&2
+              exit 1
+            fi
+          done
           (
             cd release-assets
             BUNDLED_SUMS="$(tar -xOf "hard-to-vary-plugin-${TAG}.tar.gz" \
