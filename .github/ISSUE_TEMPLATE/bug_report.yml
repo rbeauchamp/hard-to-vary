@@ -24,6 +24,6 @@ body:
     id: version
     attributes:
       label: Version / commit and OS
-      placeholder: "v0.1.0, Lean v4.36.0, macOS arm64 / Ubuntu 24.04"
+      placeholder: "v0.2.0, Lean v4.36.0, macOS arm64 / Ubuntu 24.04"
     validations:
       required: true
