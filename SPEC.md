@@ -121,14 +121,14 @@ Outside fenced code blocks, the report declares top-level sections using `## <He
 
 ### 4.4 CLI Commands, Launcher & Privacy-Safe History Telemetry
 
-`scripts/hard-to-vary.sh` resolves an installed `hard-to-vary` binary, downloads the SHA-256-verified prebuilt release binary (`darwin-arm64` or `linux-x86_64`) when configured, or falls back to `lake build --wfail hard-to-vary` when Lean 4 (`leanprover/lean4:v4.36.0`) is installed.
+`scripts/hard-to-vary.sh` resolves a local build (`.lake/build/bin/hard-to-vary`), `hard-to-vary` on `PATH`, or a cached binary under `${XDG_CACHE_HOME:-$HOME/.cache}/hard-to-vary/v<version>/hard-to-vary`; otherwise it downloads the prebuilt release binary (`darwin-arm64` or `linux-x86_64`) for the `plugin.json` version over HTTPS, verifies its SHA-256 digest fail-closed against bundled `scripts/release-checksums.txt` when present or the versioned release `SHA256SUMS.txt` otherwise (plus fail-closed SLSA provenance via `gh attestation verify` when `gh` is authenticated to `github.com`), caches it safely (refusing symlinks and non-regular targets), or falls back to `lake build --wfail hard-to-vary` in a source checkout when Lean 4 (`leanprover/lean4:v4.36.0`) is installed (automatic `lake build` is disabled inside installed plugin directories unless `HARD_TO_VARY_ALLOW_PLUGIN_BUILD=1` is set).
 
 ```sh
 # Print a ready-to-fill valid report skeleton
 scripts/hard-to-vary.sh init --mode formal-proof > report.md
 scripts/hard-to-vary.sh init --mode empirical > report.md
 
-# Audit a report fail-closed (also accepts '-' for stdin, --json, --no-record, --history <path>)
+# Audit a report fail-closed (also accepts '-' for stdin, --json, --no-record, --history <path>, --project <name>)
 scripts/hard-to-vary.sh check examples/formal-proof/report.md
 scripts/hard-to-vary.sh check examples/empirical/report.md --json
 
@@ -139,9 +139,9 @@ scripts/hard-to-vary.sh stats --json
 
 Command contract:
 
-- `hard-to-vary check <file|-> [--json] [--no-record] [--history <path>]` (alias `audit`): Audits a report fail-closed (exit `0` on valid, exit `1` on invalid). Unless `--no-record` is passed, appends one privacy-safe JSONL summary line to `${XDG_DATA_HOME:-$HOME/.local/share}/hard-to-vary/history.jsonl` (overridable via `--history <path>`) recording ONLY `ts_unix`, sanitized cwd basename `project`, closed enums (`mode`, `status`, `early_stop`, `verdict`, `error_code`), boolean `executed`, and counts (`obligations_discharged`, `repair_rounds_used`)—never report prose, file paths, tooling free text, or secrets.
+- `hard-to-vary check <file|-> [--json] [--no-record] [--history <path>] [--project <name>]` (alias `audit`): Audits a report fail-closed (exit `0` on valid, exit `1` on invalid). Unless `--no-record` is passed, appends one privacy-safe JSONL summary line to `${XDG_DATA_HOME:-$HOME/.local/share}/hard-to-vary/history.jsonl` (overridable via `--history <path>`) recording ONLY `ts_unix`, sanitized `project` (from `--project <name>` when provided, or the current working directory basename when omitted; both pass through `sanitizeProjectName` using the `[A-Za-z0-9._-]` allowlist, max 128 chars, mapping empty/`.`/`..` to `"unknown"`), closed enums (`mode`, `status`, `early_stop`, `verdict`, `error_code`), boolean `executed`, and counts (`obligations_discharged`, `repair_rounds_used`)—never report prose, file paths, tooling free text, or secrets. Missing, blank, flag-like (`-*`), or duplicate `--project` / `--history` invocations are rejected fail-closed.
 - `hard-to-vary init --mode <formal-proof|empirical>`: Prints a ready-to-fill valid report skeleton to `stdout` that passes `hard-to-vary check --no-record -` immediately (`STATUS: PARTIAL`, `EXECUTED: false`, `0/5`).
-- `hard-to-vary stats [--history <path>] [--json]`: Summarizes recorded history (total checks, `ok`/`error`, counts by `mode` and `status`, mean `repair_rounds_used`, `early_stop` counts, and top `error_code` frequencies).
+- `hard-to-vary stats [--history <path>] [--json]`: Summarizes recorded history (total checks, `ok`/`error`, counts by `mode` and `status`, mean `repair_rounds_used`, `early_stop` counts, and top `error_code` frequencies); missing, blank, flag-like (`-*`), or duplicate `--history` invocations are rejected fail-closed.
 - `hard-to-vary --version` / `hard-to-vary --help`: Displays binary/Lean version or usage.
 
 ---
@@ -162,6 +162,6 @@ Every Lean 4 artifact in `rbeauchamp/hard-to-vary` adheres to a strict formal en
 `hard-to-vary` separates machine-checked guarantees from assumed boundaries explicitly:
 
 - **Proved (`HardToVaryCore` + `specification/`):** Structural properties of the five explanation obligations (`HardToVary.Obligations`), closed-subset YAML header parsing (`parseHeader`), closed Markdown section extraction (`parseSections`), and fail-closed `FORMAL_PROOF` / `EMPIRICAL` + anti-quitting report validation invariants (`validateReport`).
-- **Proved (`HardToVaryCLI`):** Template validity of `formalProofTemplate` and `empiricalTemplate` under `HardToVary.Validate.auditReport` (`formalProofTemplate_valid`, `empiricalTemplate_valid`), JSONL history entry single-line/round-trip invariants (`parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`), and `summarizeHistory` count-conservation invariants.
+- **Proved (`HardToVaryCLI`):** Template validity of `formalProofTemplate` and `empiricalTemplate` under `HardToVary.Validate.auditReport` (`formalProofTemplate_valid`, `empiricalTemplate_valid`, `empiricalTemplate_includes_localRigidity`), CLI argument parser invariants (`parseArgs_check_eq_audit`, `parseArgs_audit_project_sanitized`, `parseAuditArgs_project_none_when_omitted`, and fail-closed missing/blank/flag-like/duplicate rejection for `--project` and `--history`), JSONL history entry single-line/round-trip invariants (`parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`), and `summarizeHistory` count-conservation invariants.
 - **Trusted Computing Base (Assumed / Open Proof Obligations):** Lean `v4.36.0` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`), the thin `HardToVaryCLI` I/O, argument-dispatch, and JSON/text output-formatting shell (`HardToVary.{History,CLI,Main}`), the POSIX `sh` release launcher (`scripts/hard-to-vary.sh`), Antigravity's plugin loader, and the factual integrity of external empirical outputs pasted into `EMPIRICAL` reports.
 - **Harness Support:** First-class plugin packaging ships for Antigravity (`agy`). This specification, the Lean 4 library, and the compiled `hard-to-vary` CLI are harness-agnostic; community pull requests adding adapters for other coding-agent harnesses or worked examples are welcome under [CONTRIBUTING.md](CONTRIBUTING.md).

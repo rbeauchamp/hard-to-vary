@@ -1,20 +1,21 @@
 # Pure Lean core, CLI, isolated specification, AGY plugin, governance, and CI workflows
-/lakefile.toml @rbeauchamp
-/lake-manifest.json @rbeauchamp
-/lean-toolchain @rbeauchamp
-/HardToVary/ @rbeauchamp
-/specification/ @rbeauchamp
-/plugin.json @rbeauchamp
-/skills/ @rbeauchamp
-/rules/ @rbeauchamp
-/scripts/ @rbeauchamp
-/.no-comments.json @rbeauchamp
-/comment-ratchet.json @rbeauchamp
-/.no-mistakes.yaml @rbeauchamp
-/.github/ @rbeauchamp
-/SPEC.md @rbeauchamp
-/SECURITY.md @rbeauchamp
-/CONTRIBUTING.md @rbeauchamp
-/CODE_OF_CONDUCT.md @rbeauchamp
-/GOVERNANCE.md @rbeauchamp
-/LICENSE @rbeauchamp
+/lakefile.toml @rbeauchamp @richardzip
+/lake-manifest.json @rbeauchamp @richardzip
+/lean-toolchain @rbeauchamp @richardzip
+/HardToVary/ @rbeauchamp @richardzip
+/specification/ @rbeauchamp @richardzip
+/plugin.json @rbeauchamp @richardzip
+/skills/ @rbeauchamp @richardzip
+/rules/ @rbeauchamp @richardzip
+/scripts/ @rbeauchamp @richardzip
+/.no-comments.json @rbeauchamp @richardzip
+/comment-ratchet.json @rbeauchamp @richardzip
+/no-comments.pin @rbeauchamp @richardzip
+/.no-mistakes.yaml @rbeauchamp @richardzip
+/.github/ @rbeauchamp @richardzip
+/SPEC.md @rbeauchamp @richardzip
+/SECURITY.md @rbeauchamp @richardzip
+/CONTRIBUTING.md @rbeauchamp @richardzip
+/CODE_OF_CONDUCT.md @rbeauchamp @richardzip
+/GOVERNANCE.md @rbeauchamp @richardzip
+/LICENSE @rbeauchamp @richardzip
