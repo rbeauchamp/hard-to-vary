@@ -1,5 +1,28 @@
 # Validation configuration for rbeauchamp/hard-to-vary.
-# Full Lean 4 + Regula + lean-intent spec-check + AGY plugin + CLI verification gate.
+# Full Lean 4 + Regula + lean-intent spec-check + pinned lean-no-comments + AGY plugin + CLI gate.
+# no-mistakes reads trusted settings (`commands`, `lint`, `build_outputs`, `heavy_steps`, `verify`,
+# and `pr.template`) only from the copy of this file on the default branch, so changes here govern
+# runs starting after merge.
+#
+# Memory & timing bounds: measured on 2026-12-09 on an 18-core, 128 GiB Apple silicon Mac (macOS,
+# Lean v4.36.0, regula v0.17.4, lean-intent v0.5.0, no-comments v0.6.0) under `no-mistakes admit
+# --memory 8GiB --limit "8GiB"` with `/usr/bin/time -l` and 0.15 s descendant `proc_pid_rusage`
+# (`RUSAGE_INFO_V4`) sampling (0 compressions, 0 pageouts, 0 swapouts, flat swap on every run):
+# - Cold clean `commands.verify` (no `.lake` or `specification/.lake`, full dependency clones +
+#   builds + `no-comments v0.6.0` download/check/inventory): 98.91 s real, peak summed tree physical
+#   footprint 6.169 GiB (9 procs), peak summed tree RSS 7.484 GiB, max single-process lifetime
+#   footprint 2.493 GiB, `/usr/bin/time -l` max child RSS 2.680 GiB.
+# - Seeded `commands.verify` (seeded `.lake/packages`, `.lake/bin`, and
+#   `specification/.lake/packages`): 42.08–43.17 s real, peak summed tree physical footprint
+#   1.672–1.724 GiB (4–7 procs), peak summed tree RSS 1.935–2.155 GiB.
+# - Clean `build_outputs.command` provisioning (root `regula/lint` + `specification/` `LeanIntent`
+#   / `LeanIntent:static` and `regula/lint` + pinned `no-comments v0.6.0`): 66.49–67.64 s real,
+#   peak summed tree physical footprint 6.032–6.267 GiB (11–12 procs), peak summed tree RSS
+#   7.562–7.638 GiB, `/usr/bin/time -l` max child RSS 2.675–2.678 GiB.
+# `8GiB` gives > 27% headroom above the cold physical peak (and exceeds summed RSS), with `15m`
+# verify/admit wall-clock limits and `20m` `build_outputs.timeout` for checkout/queue/store copy.
+#
+# `no_ci` stays unset because `.github/workflows/ci.yml` reports required pull-request checks.
 
 commands:
   verify: |
@@ -26,11 +49,258 @@ commands:
       lake build --wfail spec-check
       lake exe spec-check
     )
+    test -f no-comments.pin && test ! -L no-comments.pin
+    nc_ver=""
+    nc_darwin_sha=""
+    nc_linux_sha=""
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        VERSION=*)
+          [ -z "$nc_ver" ] || { echo "duplicate VERSION in no-comments.pin" >&2; exit 1; }
+          nc_ver="${line#VERSION=}" ;;
+        DARWIN_ARM64_SHA256=*)
+          [ -z "$nc_darwin_sha" ] || { echo "duplicate DARWIN_ARM64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_darwin_sha="${line#DARWIN_ARM64_SHA256=}" ;;
+        LINUX_X86_64_SHA256=*)
+          [ -z "$nc_linux_sha" ] || { echo "duplicate LINUX_X86_64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_linux_sha="${line#LINUX_X86_64_SHA256=}" ;;
+        *)
+          echo "unexpected line in no-comments.pin: $line" >&2
+          exit 1 ;;
+      esac
+    done < no-comments.pin
+    printf '%s\n' "$nc_ver" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    printf '%s\n' "$nc_darwin_sha" | grep -Eq '^[0-9a-f]{64}$'
+    printf '%s\n' "$nc_linux_sha" | grep -Eq '^[0-9a-f]{64}$'
+    os="$(uname -s)"
+    arch="$(uname -m)"
+    if [ "$os" = "Linux" ] && [ "$arch" = "x86_64" ]; then
+      nc_asset="no-comments-linux-x86_64"
+      nc_sha="$nc_linux_sha"
+    elif [ "$os" = "Darwin" ] && [ "$arch" = "arm64" ]; then
+      nc_asset="no-comments-darwin-arm64"
+      nc_sha="$nc_darwin_sha"
+    else
+      echo "unsupported platform for no-comments: ${os}/${arch}" >&2
+      exit 1
+    fi
+    verify_sha256() {
+      [ -f "$2" ] && [ ! -L "$2" ] || return 1
+      if [ "$os" = "Linux" ]; then
+        printf '%s  %s\n' "$1" "$2" | sha256sum --check --strict >/dev/null 2>&1
+      else
+        printf '%s  %s\n' "$1" "$2" | shasum -a 256 -c - >/dev/null 2>&1
+      fi
+    }
+    nc_bin=".lake/bin/no-comments"
+    if [ -L .lake ] || { [ -e .lake ] && [ ! -d .lake ]; }; then
+      echo "refusing non-directory .lake" >&2
+      exit 1
+    fi
+    if [ -L .lake/bin ] || { [ -e .lake/bin ] && [ ! -d .lake/bin ]; }; then
+      echo "refusing non-directory .lake/bin" >&2
+      exit 1
+    fi
+    if [ -L "$nc_bin" ] || { [ -e "$nc_bin" ] && [ ! -f "$nc_bin" ]; }; then
+      echo "refusing non-regular $nc_bin" >&2
+      exit 1
+    fi
+    if ! verify_sha256 "$nc_sha" "$nc_bin"; then
+      nc_tmp="$(mktemp "${TMPDIR:-/tmp}/no-comments.XXXXXX")"
+      nc_stage=""
+      trap 'rm -f -- "$nc_tmp" ${nc_stage:+"$nc_stage"}' EXIT HUP INT TERM
+      curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 2 \
+        -o "$nc_tmp" \
+        "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_ver}/${nc_asset}"
+      verify_sha256 "$nc_sha" "$nc_tmp" || { echo "SHA-256 verification failed for ${nc_asset} (${nc_ver})" >&2; exit 1; }
+      mkdir -p .lake/bin
+      nc_stage=".lake/bin/.no-comments.tmp.$$"
+      cp "$nc_tmp" "$nc_stage"
+      chmod 0755 "$nc_stage"
+      mv -f "$nc_stage" "$nc_bin"
+      rm -f -- "$nc_tmp"
+      trap - EXIT HUP INT TERM
+    elif [ ! -x "$nc_bin" ]; then
+      chmod 0755 "$nc_bin"
+    fi
+    if git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null 2>&1; then
+      nc_base_ref="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+    elif git rev-parse --verify --quiet 'refs/heads/main^{commit}' >/dev/null 2>&1; then
+      nc_base_ref="$(git rev-parse --verify 'refs/heads/main^{commit}')"
+    else
+      nc_base_ref="$(git rev-parse --verify 'HEAD^{commit}')"
+    fi
+    "$nc_bin" check --base-ref "$nc_base_ref"
+    inv_out="$("$nc_bin" inventory)"
+    printf '%s\n' "$inv_out"
+    printf '%s\n' "$inv_out" | grep -Fq "0 comment(s), 0 line(s)"
 
+# Deterministic linting (`sh -n`, `shellcheck`, `agy plugin validate --strict .`, `--wfail`,
+# root and `specification/` Regula `lake lint`, `spec-check`, and pinned `no-comments`) is owned
+# by `commands.verify` above. Setting `lint.covered_by_test: true` keeps the Document step doc-only
+# and skips agent-driven lint without faking `commands.lint`.
 lint:
   covered_by_test: true
 
+# Lockfile-pinned reusable dependency packages (`.lake/packages`, `specification/.lake/packages`)
+# and the SHA-256-verified `no-comments` binary (`.lake/bin/no-comments`). All three directories
+# are Git-ignored and hold only regular files and directories (zero symlinks). `no-mistakes` does
+# not auto-admit `build_outputs.command`, so the Lean dependency build admits itself under
+# `no-mistakes admit` with `build_outputs.timeout` bounding checkout, queue wait, build, and store
+# copy. `HardToVary` and `HardToVarySpecification` themselves still rebuild from source every run.
+build_outputs:
+  command: |
+    set -eu
+    test -f no-comments.pin && test ! -L no-comments.pin
+    nc_ver=""
+    nc_darwin_sha=""
+    nc_linux_sha=""
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        VERSION=*)
+          [ -z "$nc_ver" ] || { echo "duplicate VERSION in no-comments.pin" >&2; exit 1; }
+          nc_ver="${line#VERSION=}" ;;
+        DARWIN_ARM64_SHA256=*)
+          [ -z "$nc_darwin_sha" ] || { echo "duplicate DARWIN_ARM64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_darwin_sha="${line#DARWIN_ARM64_SHA256=}" ;;
+        LINUX_X86_64_SHA256=*)
+          [ -z "$nc_linux_sha" ] || { echo "duplicate LINUX_X86_64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_linux_sha="${line#LINUX_X86_64_SHA256=}" ;;
+        *)
+          echo "unexpected line in no-comments.pin: $line" >&2
+          exit 1 ;;
+      esac
+    done < no-comments.pin
+    printf '%s\n' "$nc_ver" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    printf '%s\n' "$nc_darwin_sha" | grep -Eq '^[0-9a-f]{64}$'
+    printf '%s\n' "$nc_linux_sha" | grep -Eq '^[0-9a-f]{64}$'
+    os="$(uname -s)"
+    arch="$(uname -m)"
+    if [ "$os" = "Linux" ] && [ "$arch" = "x86_64" ]; then
+      nc_asset="no-comments-linux-x86_64"
+      nc_sha="$nc_linux_sha"
+    elif [ "$os" = "Darwin" ] && [ "$arch" = "arm64" ]; then
+      nc_asset="no-comments-darwin-arm64"
+      nc_sha="$nc_darwin_sha"
+    else
+      echo "unsupported platform for no-comments: ${os}/${arch}" >&2
+      exit 1
+    fi
+    verify_sha256() {
+      [ -f "$2" ] && [ ! -L "$2" ] || return 1
+      if [ "$os" = "Linux" ]; then
+        printf '%s  %s\n' "$1" "$2" | sha256sum --check --strict >/dev/null 2>&1
+      else
+        printf '%s  %s\n' "$1" "$2" | shasum -a 256 -c - >/dev/null 2>&1
+      fi
+    }
+    nc_bin=".lake/bin/no-comments"
+    if [ -L .lake ] || { [ -e .lake ] && [ ! -d .lake ]; }; then
+      echo "refusing non-directory .lake" >&2
+      exit 1
+    fi
+    if [ -L .lake/bin ] || { [ -e .lake/bin ] && [ ! -d .lake/bin ]; }; then
+      echo "refusing non-directory .lake/bin" >&2
+      exit 1
+    fi
+    if [ -L "$nc_bin" ] || { [ -e "$nc_bin" ] && [ ! -f "$nc_bin" ]; }; then
+      echo "refusing non-regular $nc_bin" >&2
+      exit 1
+    fi
+    if ! verify_sha256 "$nc_sha" "$nc_bin"; then
+      nc_tmp="$(mktemp "${TMPDIR:-/tmp}/no-comments.XXXXXX")"
+      nc_stage=""
+      trap 'rm -f -- "$nc_tmp" ${nc_stage:+"$nc_stage"}' EXIT HUP INT TERM
+      curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 2 \
+        -o "$nc_tmp" \
+        "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_ver}/${nc_asset}"
+      verify_sha256 "$nc_sha" "$nc_tmp" || { echo "SHA-256 verification failed for ${nc_asset} (${nc_ver})" >&2; exit 1; }
+      mkdir -p .lake/bin
+      nc_stage=".lake/bin/.no-comments.tmp.$$"
+      cp "$nc_tmp" "$nc_stage"
+      chmod 0755 "$nc_stage"
+      mv -f "$nc_stage" "$nc_bin"
+      rm -f -- "$nc_tmp"
+      trap - EXIT HUP INT TERM
+    elif [ ! -x "$nc_bin" ]; then
+      chmod 0755 "$nc_bin"
+    fi
+    no-mistakes admit --memory 8GiB --limit "none; measured clean provision peak 6.267 GiB phys (7.638 GiB summed RSS, 2.678 GiB /usr/bin/time -l max child RSS)" --timeout 15m -- sh -eu -c '
+      lake build --wfail regula/lint
+      (
+        cd specification
+        lake build --wfail LeanIntent LeanIntent:static
+        lake build --wfail regula/lint
+      )
+    '
+  directories:
+    - .lake/packages
+    - .lake/bin
+    - specification/.lake/packages
+  toolchain_files:
+    - lean-toolchain
+    - lake-manifest.json
+    - specification/lean-toolchain
+    - specification/lake-manifest.json
+    - no-comments.pin
+  timeout: 20m
+
+heavy_steps:
+  verify:
+    memory: 8GiB
+    limit: "none; measured cold clean peak 6.169 GiB phys (7.484 GiB summed RSS, 2.680 GiB /usr/bin/time -l max child RSS, 98.91 s); seeded peak 1.724 GiB phys (2.155 GiB summed RSS, 42.08-43.17 s)"
+    timeout: 15m
+
 verify:
+  instructions: |
+    `hard-to-vary` has a running product to drive: the compiled Lean CLI `./.lake/build/bin/hard-to-vary`
+    (invoked directly or through the POSIX launcher `scripts/hard-to-vary.sh`) and its Antigravity plugin
+    bundle (`plugin.json`, `rules/AGENTS.md`, `skills/verify-explanation/SKILL.md`), whatever the generic
+    `no_surface: proceed` wording says. Setting `verify.no_surface: proceed` exists only so pure proof and
+    documentation changes complete without parking for manual approval.
+    The local gate (`commands.verify`) has already run shell syntax/ShellCheck on `scripts/hard-to-vary.sh`,
+    `agy plugin validate --strict .`, root/specification `lake build --wfail`, Regula `standard-logical`
+    `lake lint`, passing shipped-example audits (`examples/{formal-proof,empirical}/report.md` with
+    `--no-record`), `specification/` `lake exe spec-check`, and pinned SHA-256-verified `no-comments check`
+    and `0 comment(s), 0 line(s)` inventory. Those passing example checks never exercise refusal paths,
+    stdin/history I/O, JSON formatting, launcher resolution, or CLI flag errors.
+    Decide each claim by what the change alters:
+    1. Drive `./.lake/build/bin/hard-to-vary` (`check`, `audit`, `init`, `stats`, `--version`, `--help`,
+       stdin `-`, `--json`, `--no-record`, `--history <path>`, and any CLI flags) and/or
+       `scripts/hard-to-vary.sh` end to end in a fresh temporary directory under Git-ignored `build/`
+       (removing the temporary directory afterward and isolating `XDG_DATA_HOME`/`XDG_CACHE_HOME` so user
+       state is untouched) whenever a change touches `HardToVary/CLI.lean`, `HardToVary/History.lean`,
+       `HardToVary/Main.lean`, `scripts/hard-to-vary.sh`, `examples/**`, `plugin.json`, `skills/**`,
+       `rules/**`, or `specification/tools/**`, or alters runtime behavior not settled by a kernel theorem.
+       Drive both positive and fail-closed refusal cases for each runtime claim and report exact commands,
+       exit codes, and observed output.
+    2. Do not invent live test runs for pure proof or specification changes in
+       `specification/HardToVarySpecification/**` or `HardToVaryCore` theorems already settled by kernel
+       proofs, `lake build --wfail`, `lake lint`, and `lake exe spec-check`, or for plain non-executable
+       documentation changes (`README.md`, `SPEC.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `SECURITY.md`,
+       `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `specification/README.md`,
+       `specification/confirmation.md`, `specification/comparison-notes.md`); report such changes
+       `no-surface`.
+    3. If a runtime claim requires driving and cannot be driven cleanly, report it `open` with what was
+       tried and return `inconclusive`, never `no-surface`.
+  no_surface: proceed
+  no_surface_fast_path:
+    mode: exhaustive-deterministic
+    allow_paths:
+      - "specification/HardToVarySpecification.lean"
+      - "specification/HardToVarySpecification/**/*.lean"
+      - "README.md"
+      - "SPEC.md"
+      - "CONTRIBUTING.md"
+      - "GOVERNANCE.md"
+      - "SECURITY.md"
+      - "SUPPORT.md"
+      - "CODE_OF_CONDUCT.md"
+      - "CHANGELOG.md"
+      - "specification/README.md"
+      - "specification/confirmation.md"
+      - "specification/comparison-notes.md"
+    require_reason: "commands.verify exhaustively runs lake build --wfail, Regula lake lint, specification/ lake exe spec-check, and pinned no-comments check/inventory over specification/HardToVarySpecification/, and the allowlisted Markdown docs have no execution surface; .no-comments.json, comment-ratchet.json, no-comments.pin, HardToVary/**, scripts/**, plugin.json, skills/**, rules/**, examples/**, specification/tools/**, .github/**, .no-mistakes.yaml, and lockfiles stay strictly outside allow_paths on full LLM Verify."
   tests_as_evidence:
     policy: forbid
     list_command: |
