@@ -144,7 +144,11 @@ jobs:
           mkdir -p "$STAGE" dist
           cp .lake/build/bin/hard-to-vary "${STAGE}/hard-to-vary"
           chmod 0755 "${STAGE}/hard-to-vary"
-          tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
+          COPYFILE_DISABLE=1 tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
+          if tar -tzf "dist/${ARCHIVE}" | grep -E '(^|/)\._' >/dev/null; then
+            echo "Unexpected AppleDouble metadata entry in dist/${ARCHIVE}" >&2
+            exit 1
+          fi
           (
             cd dist
             if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
@@ -234,16 +238,45 @@ jobs:
               echo "Remote tag ${TAG} is not a verified signature on commit ${GITHUB_SHA}" >&2
               exit 1
             fi
-            PLUGIN_ARCHIVE="../release-assets/hard-to-vary-plugin-${TAG}.tar.gz"
-            git archive --format=tar.gz --prefix="hard-to-vary-${TAG}/" HEAD -- \
-              plugin.json README.md LICENSE SPEC.md assets rules skills scripts \
-              > "$PLUGIN_ARCHIVE"
           )
           (
             cd release-assets
             sha256sum -c "hard-to-vary-${TAG}-linux-x86_64.tar.gz.sha256"
             sha256sum -c "hard-to-vary-${TAG}-darwin-arm64.tar.gz.sha256"
-            rm -f *.sha256
+            rm -f ./*.sha256
+            sha256sum \
+              "hard-to-vary-${TAG}-darwin-arm64.tar.gz" \
+              "hard-to-vary-${TAG}-linux-x86_64.tar.gz" \
+              > "${RUNNER_TEMP}/release-checksums.txt"
+          )
+          PLUGIN_STAGE="${RUNNER_TEMP}/plugin-stage-${TAG}"
+          rm -rf "$PLUGIN_STAGE"
+          mkdir -p "$PLUGIN_STAGE"
+          (
+            cd src
+            git archive --format=tar --prefix="hard-to-vary-${TAG}/" HEAD -- \
+              plugin.json README.md LICENSE SPEC.md assets rules skills scripts \
+              | tar -x -C "$PLUGIN_STAGE"
+          )
+          install -m 0644 "${RUNNER_TEMP}/release-checksums.txt" \
+            "${PLUGIN_STAGE}/hard-to-vary-${TAG}/scripts/release-checksums.txt"
+          COPYFILE_DISABLE=1 tar -C "$PLUGIN_STAGE" -czf \
+            "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" \
+            "hard-to-vary-${TAG}"
+          rm -rf "$PLUGIN_STAGE" "${RUNNER_TEMP}/release-checksums.txt"
+          if tar -tzf "release-assets/hard-to-vary-plugin-${TAG}.tar.gz" | grep -E '(^|/)\._' >/dev/null; then
+            echo "Unexpected AppleDouble metadata entry in release-assets/hard-to-vary-plugin-${TAG}.tar.gz" >&2
+            exit 1
+          fi
+          (
+            cd release-assets
+            BUNDLED_SUMS="$(tar -xOf "hard-to-vary-plugin-${TAG}.tar.gz" \
+              "hard-to-vary-${TAG}/scripts/release-checksums.txt")"
+            if [ "$(printf '%s\n' "$BUNDLED_SUMS" | wc -l)" -ne 2 ]; then
+              echo "Expected 2 checksum entries in bundled scripts/release-checksums.txt" >&2
+              exit 1
+            fi
+            printf '%s\n' "$BUNDLED_SUMS" | sha256sum -c -
             sha256sum \
               "hard-to-vary-${TAG}-darwin-arm64.tar.gz" \
               "hard-to-vary-${TAG}-linux-x86_64.tar.gz" \
