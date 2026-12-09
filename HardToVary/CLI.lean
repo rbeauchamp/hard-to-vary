@@ -191,6 +191,10 @@ def empiricalTemplateSections : List (SectionKind × String) :=
   , (.minimality,
       "TODO: Show why each causal premise is " ++ "necessary and no simpler mechanism " ++
       "explains all observations (required " ++ "in EMPIRICAL mode).")
+  , (.localRigidity,
+      "TODO: Run pre-registered perturbation " ++ "sweeps (parameter/scale ladders and " ++
+      "boundary checks) and flag any surviving " ++ "free parameters (required once STATUS " ++
+      "reaches VERIFIED).")
   , (.novelReach,
       "TODO: State and check a novel " ++ "diagnostic prediction separating this " ++
       "root cause from rivals (required in " ++ "EMPIRICAL mode).")
@@ -216,8 +220,8 @@ def empiricalTemplate : String :=
 
 def usageText : String :=
   "Usage:\n" ++
-  "  hard-to-vary check <file|-> [--json] [--no-record] [--history <path>]\n" ++
-  "  hard-to-vary audit <file|-> [--json] [--no-record] [--history <path>]\n" ++
+  "  hard-to-vary check <file|-> [--json] [--no-record] [--history <path>] [--project <name>]\n" ++
+  "  hard-to-vary audit <file|-> [--json] [--no-record] [--history <path>] [--project <name>]\n" ++
   "  hard-to-vary init --mode <formal-proof|empirical>\n" ++
   "  hard-to-vary stats [--history <path>] [--json]\n" ++
   "  hard-to-vary --version\n" ++
@@ -226,28 +230,53 @@ def usageText : String :=
 inductive Command where
   | version
   | help
-  | audit (path : String) (asJson : Bool) (noRecord : Bool) (historyPath? : Option String)
+  | audit (path : String) (asJson : Bool) (noRecord : Bool)
+      (historyPath? : Option String) (project? : Option String)
   | init (mode : Mode)
   | stats (historyPath? : Option String) (asJson : Bool)
   deriving @[expose] DecidableEq, @[expose] Repr
 
+def isInvalidFlagValue (value : String) : Bool :=
+  value.isEmpty || value.startsWith "-" || !HardToVary.Sections.hasNonWhitespace value
+
 def parseAuditArgs (args : List String) (path? : Option String) (asJson : Bool)
-    (noRecord : Bool) (historyPath? : Option String) : Except String Command :=
+    (noRecord : Bool) (historyPath? : Option String) (project? : Option String) :
+    Except String Command :=
   match args with
   | [] =>
       match path? with
-      | some p => .ok (.audit p asJson noRecord historyPath?)
+      | some p => .ok (.audit p asJson noRecord historyPath? project?)
       | none => .error "missing report path (pass a file path or '-' for stdin)"
-  | "--json" :: rest => parseAuditArgs rest path? true noRecord historyPath?
-  | "--no-record" :: rest => parseAuditArgs rest path? asJson true historyPath?
-  | "--history" :: p :: rest => parseAuditArgs rest path? asJson noRecord (some p)
-  | ["--history"] => .error "missing path after '--history'"
+  | "--json" :: rest => parseAuditArgs rest path? true noRecord historyPath? project?
+  | "--no-record" :: rest => parseAuditArgs rest path? asJson true historyPath? project?
+  | "--history" :: rest =>
+      match historyPath? with
+      | some _ => .error "duplicate '--history' flag"
+      | none =>
+          match rest with
+          | [] => .error "missing path after '--history'"
+          | p :: tail =>
+              if isInvalidFlagValue p then
+                .error s!"missing or invalid path after '--history': '{p}'"
+              else
+                parseAuditArgs tail path? asJson noRecord (some p) project?
+  | "--project" :: rest =>
+      match project? with
+      | some _ => .error "duplicate '--project' flag"
+      | none =>
+          match rest with
+          | [] => .error "missing project name after '--project'"
+          | name :: tail =>
+              if isInvalidFlagValue name then
+                .error s!"missing or invalid project name after '--project': '{name}'"
+              else
+                parseAuditArgs tail path? asJson noRecord historyPath? (some (sanitizeProjectName name))
   | arg :: rest =>
       if arg != "-" && arg.startsWith "-" then
         .error s!"unknown flag '{arg}'"
       else
         match path? with
-        | none => parseAuditArgs rest (some arg) asJson noRecord historyPath?
+        | none => parseAuditArgs rest (some arg) asJson noRecord historyPath? project?
         | some _ => .error s!"unexpected extra argument '{arg}'"
 
 def parseInitMode (raw : String) : Option Mode :=
@@ -274,15 +303,24 @@ def parseStatsArgs (args : List String) (historyPath? : Option String) (asJson :
   match args with
   | [] => .ok (.stats historyPath? asJson)
   | "--json" :: rest => parseStatsArgs rest historyPath? true
-  | "--history" :: p :: rest => parseStatsArgs rest (some p) asJson
-  | ["--history"] => .error "missing path after '--history'"
+  | "--history" :: rest =>
+      match historyPath? with
+      | some _ => .error "duplicate '--history' flag"
+      | none =>
+          match rest with
+          | [] => .error "missing path after '--history'"
+          | p :: tail =>
+              if isInvalidFlagValue p then
+                .error s!"missing or invalid path after '--history': '{p}'"
+              else
+                parseStatsArgs tail (some p) asJson
   | arg :: _ => .error s!"unknown argument '{arg}' for 'stats'"
 
 def parseArgs : List String → Except String Command
   | ["--version"] => .ok .version
   | ["--help"] => .ok .help
-  | "audit" :: rest => parseAuditArgs rest none false false none
-  | "check" :: rest => parseAuditArgs rest none false false none
+  | "audit" :: rest => parseAuditArgs rest none false false none none
+  | "check" :: rest => parseAuditArgs rest none false false none none
   | "init" :: rest => parseInitArgs rest none
   | "stats" :: rest => parseStatsArgs rest none false
   | [] => .error "missing command (expected 'check', 'audit', 'init', 'stats', '--version', or '--help')"
@@ -305,15 +343,20 @@ def resolveHistoryPath (override? : Option String) : IO (Option System.FilePath)
   | some p => return some (System.FilePath.mk p)
   | none => defaultHistoryPath
 
-def recordOutcome (noRecord : Bool) (historyPath? : Option String) (content : String)
-    (outcome : Except AuditError Report) : IO Unit := do
+def resolveProjectName (override? : Option String) : IO String := do
+  match override? with
+  | some name => return sanitizeProjectName name
+  | none => currentProjectName
+
+def recordOutcome (noRecord : Bool) (historyPath? : Option String) (project? : Option String)
+    (content : String) (outcome : Except AuditError Report) : IO Unit := do
   if noRecord then
     return
   match ← resolveHistoryPath historyPath? with
   | none => return
   | some path =>
       let tsUnix ← currentUnixSeconds
-      let project ← currentProjectName
+      let project ← resolveProjectName project?
       let entry := match outcome with
         | .ok report => entryFromOk tsUnix project report
         | .error err =>
@@ -365,7 +408,7 @@ def run (args : List String) : IO UInt32 := do
               else
                 IO.eprintln s!"hard-to-vary: {msg}"
               return 1
-  | .ok (.audit path asJson noRecord historyPath?) =>
+  | .ok (.audit path asJson noRecord historyPath? project?) =>
       match ← readInput path with
       | .error msg =>
           if asJson then
@@ -375,7 +418,7 @@ def run (args : List String) : IO UInt32 := do
           return 1
       | .ok content =>
           let outcome := auditReport content
-          recordOutcome noRecord historyPath? content outcome
+          recordOutcome noRecord historyPath? project? content outcome
           match outcome with
           | .ok report =>
               if asJson then
@@ -686,7 +729,7 @@ theorem empiricalTemplateSections_plain :
     ∀ p ∈ empiricalTemplateSections, PlainBodyLine p.2 := by
   intro p hp
   simp only [empiricalTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
@@ -699,6 +742,9 @@ theorem empiricalTemplateSections_plain :
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  · exact plainBodyLine_of_noLineBreak_start
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
@@ -717,6 +763,10 @@ theorem empiricalTemplateSections_plain :
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+
+theorem empiricalTemplate_includes_localRigidity :
+    SectionKind.localRigidity ∈ empiricalTemplateSections.map Prod.fst := by
+  decide
 
 theorem parseSections_template (headerLines : List String) (secs : List (SectionKind × String))
     (hheadClean : ∀ s ∈ headerLines, NoLineBreak s)
@@ -1036,5 +1086,200 @@ theorem empiricalTemplate_valid :
       (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   exact auditReport_of_parts empiricalTemplate empiricalTemplateHeader
     (expectedTemplateSections empiricalTemplateSections) hhdr hsecs hval
+
+theorem isInvalidFlagValue_of_startsWith_dash {v : String} (h : v.startsWith "-" = true) :
+    isInvalidFlagValue v = true := by
+  simp [isInvalidFlagValue, h]
+
+theorem parseArgs_check_eq_audit (rest : List String) :
+    parseArgs ("check" :: rest) = parseArgs ("audit" :: rest) := rfl
+
+theorem parseAuditArgs_project_missing (path? : Option String) (asJson noRecord : Bool)
+    (historyPath? : Option String) :
+    parseAuditArgs ["--project"] path? asJson noRecord historyPath? none =
+      .error "missing project name after '--project'" := rfl
+
+theorem parseAuditArgs_project_duplicate (rest : List String) (path? : Option String)
+    (asJson noRecord : Bool) (historyPath? : Option String) (existing : String) :
+    parseAuditArgs ("--project" :: rest) path? asJson noRecord historyPath? (some existing) =
+      .error "duplicate '--project' flag" := rfl
+
+theorem parseAuditArgs_project_invalid_value (v : String) (rest : List String)
+    (path? : Option String) (asJson noRecord : Bool) (historyPath? : Option String)
+    (hv : isInvalidFlagValue v = true) :
+    parseAuditArgs ("--project" :: v :: rest) path? asJson noRecord historyPath? none =
+      .error s!"missing or invalid project name after '--project': '{v}'" := by
+  simp [parseAuditArgs, hv]
+
+theorem parseAuditArgs_history_missing (path? : Option String) (asJson noRecord : Bool)
+    (project? : Option String) :
+    parseAuditArgs ["--history"] path? asJson noRecord none project? =
+      .error "missing path after '--history'" := rfl
+
+theorem parseAuditArgs_history_duplicate (rest : List String) (path? : Option String)
+    (asJson noRecord : Bool) (existing : String) (project? : Option String) :
+    parseAuditArgs ("--history" :: rest) path? asJson noRecord (some existing) project? =
+      .error "duplicate '--history' flag" := rfl
+
+theorem parseAuditArgs_history_invalid_value (v : String) (rest : List String)
+    (path? : Option String) (asJson noRecord : Bool) (project? : Option String)
+    (hv : isInvalidFlagValue v = true) :
+    parseAuditArgs ("--history" :: v :: rest) path? asJson noRecord none project? =
+      .error s!"missing or invalid path after '--history': '{v}'" := by
+  simp [parseAuditArgs, hv]
+
+theorem parseInitArgs_ne_audit (args : List String) (mode? : Option Mode)
+    (p : String) (j nr : Bool) (h proj? : Option String) :
+    parseInitArgs args mode? ≠ .ok (.audit p j nr h proj?) := by
+  intro hok
+  unfold parseInitArgs at hok
+  split at hok
+  · cases mode? with
+    | none => cases hok
+    | some _ => cases hok
+  · split at hok
+    · exact parseInitArgs_ne_audit _ _ p j nr h proj? hok
+    · cases hok
+  · cases hok
+  · cases hok
+termination_by args.length
+
+theorem parseStatsArgs_ne_audit (args : List String) (historyPath? : Option String) (asJson : Bool)
+    (p : String) (j nr : Bool) (h proj? : Option String) :
+    parseStatsArgs args historyPath? asJson ≠ .ok (.audit p j nr h proj?) := by
+  intro hok
+  unfold parseStatsArgs at hok
+  split at hok
+  · cases hok
+  · exact parseStatsArgs_ne_audit _ _ _ p j nr h proj? hok
+  · cases historyPath? with
+    | some _ => cases hok
+    | none =>
+        rename_i rest
+        cases rest with
+        | nil => cases hok
+        | cons hp tail =>
+            dsimp only at hok
+            split at hok
+            · cases hok
+            · exact parseStatsArgs_ne_audit tail (some hp) asJson p j nr h proj? hok
+  · cases hok
+termination_by args.length
+
+theorem parseAuditArgs_project_sanitized (args : List String) (path? : Option String)
+    (asJson noRecord : Bool) (historyPath? project? : Option String)
+    (hinit : ∀ p, project? = some p → SafeJsonString p ∧ sanitizeProjectName p = p)
+    {p : String} {j nr : Bool} {h : Option String} {proj : String}
+    (hok : parseAuditArgs args path? asJson noRecord historyPath? project? =
+      .ok (.audit p j nr h (some proj))) :
+    SafeJsonString proj ∧ sanitizeProjectName proj = proj := by
+  unfold parseAuditArgs at hok
+  split at hok
+  · cases path? with
+    | none => cases hok
+    | some _ =>
+        cases hok
+        exact hinit proj rfl
+  · exact parseAuditArgs_project_sanitized _ path? true noRecord historyPath? project? hinit hok
+  · exact parseAuditArgs_project_sanitized _ path? asJson true historyPath? project? hinit hok
+  · cases historyPath? with
+    | some _ => cases hok
+    | none =>
+        rename_i rest
+        cases rest with
+        | nil => cases hok
+        | cons hp tail =>
+            dsimp only at hok
+            split at hok
+            · cases hok
+            · exact parseAuditArgs_project_sanitized tail path? asJson noRecord (some hp) project? hinit hok
+  · cases project? with
+    | some _ => cases hok
+    | none =>
+        rename_i rest
+        cases rest with
+        | nil => cases hok
+        | cons name tail =>
+            dsimp only at hok
+            split at hok
+            · cases hok
+            · refine parseAuditArgs_project_sanitized tail path? asJson noRecord historyPath?
+                (some (sanitizeProjectName name)) ?_ hok
+              intro q hq
+              cases hq
+              exact ⟨sanitizeProjectName_safe name, sanitizeProjectName_idempotent name⟩
+  · split at hok
+    · cases hok
+    · cases path? with
+      | some _ => cases hok
+      | none =>
+          exact parseAuditArgs_project_sanitized _ (some _) asJson noRecord historyPath? project? hinit hok
+termination_by args.length
+
+theorem parseAuditArgs_project_none_when_omitted (args : List String) (path? : Option String)
+    (asJson noRecord : Bool) (historyPath? : Option String)
+    (hno : "--project" ∉ args)
+    {p : String} {j nr : Bool} {h proj? : Option String}
+    (hok : parseAuditArgs args path? asJson noRecord historyPath? none =
+      .ok (.audit p j nr h proj?)) :
+    proj? = none := by
+  unfold parseAuditArgs at hok
+  split at hok
+  · cases path? with
+    | none => cases hok
+    | some _ => cases hok; rfl
+  · exact parseAuditArgs_project_none_when_omitted _ path? true noRecord historyPath?
+      (fun hm => hno (List.mem_cons_of_mem _ hm)) hok
+  · exact parseAuditArgs_project_none_when_omitted _ path? asJson true historyPath?
+      (fun hm => hno (List.mem_cons_of_mem _ hm)) hok
+  · cases historyPath? with
+    | some _ => cases hok
+    | none =>
+        rename_i rest
+        cases rest with
+        | nil => cases hok
+        | cons hp tail =>
+            dsimp only at hok
+            split at hok
+            · cases hok
+            · exact parseAuditArgs_project_none_when_omitted tail path? asJson noRecord (some hp)
+                (fun hm => hno (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hm))) hok
+  · exact absurd List.mem_cons_self hno
+  · split at hok
+    · cases hok
+    · cases path? with
+      | some _ => cases hok
+      | none =>
+          exact parseAuditArgs_project_none_when_omitted _ (some _) asJson noRecord historyPath?
+            (fun hm => hno (List.mem_cons_of_mem _ hm)) hok
+termination_by args.length
+
+theorem parseArgs_audit_project_sanitized (args : List String)
+    {p : String} {j nr : Bool} {h : Option String} {proj : String}
+    (hok : parseArgs args = .ok (.audit p j nr h (some proj))) :
+    SafeJsonString proj ∧ sanitizeProjectName proj = proj := by
+  unfold parseArgs at hok
+  split at hok
+  · cases hok
+  · cases hok
+  · exact parseAuditArgs_project_sanitized _ none false false none none (fun _ h => by cases h) hok
+  · exact parseAuditArgs_project_sanitized _ none false false none none (fun _ h => by cases h) hok
+  · exact absurd hok (parseInitArgs_ne_audit _ none p j nr h (some proj))
+  · exact absurd hok (parseStatsArgs_ne_audit _ none false p j nr h (some proj))
+  · cases hok
+  · cases hok
+
+theorem parseStatsArgs_history_missing (asJson : Bool) :
+    parseStatsArgs ["--history"] none asJson = .error "missing path after '--history'" := rfl
+
+theorem parseStatsArgs_history_duplicate (rest : List String) (existing : String) (asJson : Bool) :
+    parseStatsArgs ("--history" :: rest) (some existing) asJson =
+      .error "duplicate '--history' flag" := rfl
+
+theorem parseStatsArgs_history_invalid_value (v : String) (rest : List String) (asJson : Bool)
+    (hv : isInvalidFlagValue v = true) :
+    parseStatsArgs ("--history" :: v :: rest) none asJson =
+      .error s!"missing or invalid path after '--history': '{v}'" := by
+  simp [parseStatsArgs, hv]
 
 end HardToVary.CLI
