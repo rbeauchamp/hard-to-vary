@@ -110,19 +110,51 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NC_VER="v0.5.0"
-          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+          test -f no-comments.pin && test ! -L no-comments.pin
+          NC_VER=""
+          NC_DARWIN_SHA=""
+          NC_LINUX_SHA=""
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              VERSION=*)
+                [ -z "$NC_VER" ] || { echo "Duplicate VERSION in no-comments.pin" >&2; exit 1; }
+                NC_VER="${line#VERSION=}" ;;
+              DARWIN_ARM64_SHA256=*)
+                [ -z "$NC_DARWIN_SHA" ] || { echo "Duplicate DARWIN_ARM64_SHA256 in no-comments.pin" >&2; exit 1; }
+                NC_DARWIN_SHA="${line#DARWIN_ARM64_SHA256=}" ;;
+              LINUX_X86_64_SHA256=*)
+                [ -z "$NC_LINUX_SHA" ] || { echo "Duplicate LINUX_X86_64_SHA256 in no-comments.pin" >&2; exit 1; }
+                NC_LINUX_SHA="${line#LINUX_X86_64_SHA256=}" ;;
+              *)
+                echo "Unexpected line in no-comments.pin: $line" >&2
+                exit 1 ;;
+            esac
+          done < no-comments.pin
+          if [[ ! "$NC_VER" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid VERSION in no-comments.pin: $NC_VER" >&2
+            exit 1
+          fi
+          if [[ ! "$NC_DARWIN_SHA" =~ ^[0-9a-f]{64}$ ]] || [[ ! "$NC_LINUX_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid SHA-256 digest in no-comments.pin" >&2
+            exit 1
+          fi
+          OS="$(uname -s)"
+          ARCH="$(uname -m)"
+          if [ "${{ matrix.target }}" = "linux-x86_64" ] && [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
             NC_ASSET="no-comments-linux-x86_64"
-            NC_SHA="25997584fac09d29dfc7c7cd693a31df72cea6d7ebb000dafc60ad04b7b9ca18"
-          else
+            NC_SHA="$NC_LINUX_SHA"
+          elif [ "${{ matrix.target }}" = "darwin-arm64" ] && [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
             NC_ASSET="no-comments-darwin-arm64"
-            NC_SHA="9ed77cb8c9d4eed400f7b48bb5dba95b2b12a1230e54701ca23a4dcc86d1ba96"
+            NC_SHA="$NC_DARWIN_SHA"
+          else
+            echo "Unsupported or mismatched runner platform: target=${{ matrix.target }} host=${OS}/${ARCH}" >&2
+            exit 1
           fi
           NC_BIN="${RUNNER_TEMP}/no-comments"
-          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --retry 2 --retry-delay 2 \
+          curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 2 \
             -o "$NC_BIN" \
             "https://github.com/rbeauchamp/lean-no-comments/releases/download/${NC_VER}/${NC_ASSET}"
-          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+          if [ "$OS" = "Linux" ]; then
             printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | sha256sum --check --strict
           else
             printf '%s  %s\n' "$NC_SHA" "$NC_BIN" | shasum -a 256 -c -
@@ -130,8 +162,8 @@ jobs:
           chmod 0755 "$NC_BIN"
           "$NC_BIN" check --base-ref origin/main
           INV_OUT="$("$NC_BIN" inventory)"
-          echo "$INV_OUT"
-          grep -q "0 comment(s), 0 line(s)" <<< "$INV_OUT"
+          printf '%s\n' "$INV_OUT"
+          grep -Fq "0 comment(s), 0 line(s)" <<< "$INV_OUT"
 
       - name: Package release binary tarball and SHA-256 checksum
         shell: bash

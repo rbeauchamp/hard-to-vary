@@ -190,7 +190,7 @@ if [ -n "$TARGET" ]; then
       exit 1
     fi
     if command -v gh >/dev/null 2>&1 && gh attestation --help >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
-      if ! gh attestation verify "$TMP_DIR/$ASSET" --repo rbeauchamp/hard-to-vary >/dev/null; then
+      if ! gh attestation verify "$TMP_DIR/$ASSET" --hostname github.com --repo rbeauchamp/hard-to-vary >/dev/null; then
         echo "hard-to-vary: SLSA build provenance attestation failed for $ASSET" >&2
         exit 1
       fi
