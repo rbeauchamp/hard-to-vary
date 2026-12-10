@@ -17,7 +17,7 @@ This protocol is intentionally **not** a default gate for routine edits, typo fi
 
 ## 2. Two-Mode Routing & Four Mathematical Instruments
 
-Different systems demand different verification architectures—mirroring the classic engineering distinction between **Verification** (*"Did we build it right?"* — formal proof over exact semantics) and **Validation** (*"Did we build the right thing / how does reality behave?"* — empirical checks against uninspected reality). Forcing an SMT solver to prove a long-horizon stochastic or complex production system invites the **Surrogate-Model Mirage**: inventing a simplified toy cartoon, mechanically proving `5/5` inside the cartoon, and hiding the real gap inside assumptions.
+Different systems demand different verification architectures—mirroring the classic engineering distinction between **Verification** (*"Did we build it right?"* — formal proof over exact semantics) and **Validation** (*"Did we build the right thing / how does reality behave?"* — empirical checks against uninspected reality). Forcing an SMT solver to prove a long-horizon stochastic or complex production system invites the **Surrogate-Model Mirage**: building an oversimplified surrogate model, mechanically proving `5/5` inside the surrogate, and hiding the real gap inside assumptions.
 
 `hard-to-vary` draws on **four complementary mathematical instruments**, matched to the domain rather than forced uniformly:
 
