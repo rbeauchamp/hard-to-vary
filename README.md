@@ -2,16 +2,14 @@
 
 [![CI](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml/badge.svg)](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/badge/release-v0.2.0-blue)](https://github.com/rbeauchamp/hard-to-vary/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
 
-An Antigravity plugin that stops you and your coding agent from settling for fluent, hand-waving stories when something important breaks—production outages, security flaws, stubborn experiments, or costly design bets. Install it in one command, plug it in, and go; it stays completely out of the way on routine edits.
+An explanation that fits the symptoms in front of you can still be easy to vary: carrying unchecked premises, spare moving parts, or unrefuted rivals—and occasionally subtle hallucinations. Hard to Vary is an Antigravity plugin that puts high-stakes diagnoses through rigorous error correction and falsification before your coding agent calls them done, while staying silent on routine edits.
 
 ## Overview
 
-Inspired by David Deutsch's idea that good explanations are hard to vary—change a real part of the cause and the story breaks—this plugin turns formal logic, causal testing, and unseen-case prediction into a structured audit your agent runs before calling a high-stakes diagnosis done. It checks code claims against the source, runs up to three honest revision rounds when checks fail, and halts honestly instead of faking a pass.
+Built around Deutsch's hard-to-vary criterion and Popperian falsification, the plugin checks code premises against the source, tests competing explanations on unseen evidence, runs up to three bounded repair rounds without moving the goalposts, and halts fail-closed if a claim cannot survive refutation (see [SPEC.md](SPEC.md) for the full protocol):
 
-Your agent picks the right track automatically (see the [full specification](SPEC.md) for details):
-
-- **Empirical:** For production incidents, simulations, noisy experiments, and real-world software systems where you want code checks, causal ablations, perturbation sweeps, and predictions tested on unseen data instead of hand-waving.
-- **Formal proof:** For security boundaries, parsers, protocols, and formal specifications where a solver or proof assistant can check the exact rules end to end.
+- **Empirical:** For production incidents, simulations, noisy experiments, and real-world software—source-checked premises, causal ablations, perturbation sweeps, and rival-splitting predictions on unseen data.
+- **Formal proof:** For security boundaries, parsers, protocols, and formal specifications—end-to-end checks in a solver or proof assistant where exact semantics can be verified directly.
 
 ## Quick Install (1 Step)
 
@@ -19,7 +17,7 @@ Your agent picks the right track automatically (see the [full specification](SPE
 agy plugin install https://github.com/rbeauchamp/hard-to-vary
 ```
 
-That's it. Plug it in and go—no configuration or extra setup needed.
+No configuration or extra setup needed.
 
 ### Updating
 
