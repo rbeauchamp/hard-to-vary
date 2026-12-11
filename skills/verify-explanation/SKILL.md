@@ -52,14 +52,14 @@ Execute real local checkers (`lean`, `z3`, `cvc5`, or domain diagnostics for `EM
 Before finalizing any `EXECUTED: true` report (in either `FORMAL_PROOF` or `EMPIRICAL` mode), run at least one deliberate **active falsification probe** in an isolated disposable copy outside tracked trees (or directly against the executing checker boundary) trying to *break* $H$'s claimed enforcement scope or boundary—for example, injecting an unused axiom into an imported helper, adding an unpinned file, or passing a boundary-bypass input:
 
 - Record both **(a) Executed Active Falsification Probe(s)** (raw command, exit code, and observed outcome) and **(b) Open External Falsifier** ($\neg O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$) inside `## Falsification Protocol` (preserving the closed eleven-section report grammar).
-- If a probe falsifies $H$ (`RefutedBy`), **do not** emit `STATUS: VERIFIED` for the overclaim: narrow or revise $H$ within the bounded repair loop below without weakening locked $\Gamma$, $O$, or $\delta$, re-run checks, and log the revision in `## Iteration Log`.
+- If a probe falsifies $H$ (`RefutedBy`), **do not** emit `STATUS: VERIFIED` for the overclaim: narrow or revise $H$ within the bounded repair loop below without weakening locked $\Gamma$, $O$, or $\delta$, re-run checks and active falsification probes, and log the revision in `## Iteration Log`.
 
 ### Mandatory Bounded Repair Loop (Max 3 Rounds)
 
 On any failing required check or falsifying active probe, you **MUST** iterate up to **3** bounded repair rounds (fixing proof tactics, syntax, or refining $H$) before emitting `PARTIAL` or `FAILED`. NEVER weaken $\Gamma$, drop observations from $O$, or neuter $\delta$.
 
 - **In `FORMAL_PROOF` mode:** An executed non-`VERIFIED` report is rejected fail-closed (`prematureFormalProofExit`) unless you either exhausted all `3/3` repair rounds or declared an explicit `EARLY_STOP: PROVED_IMPOSSIBLE` or `EARLY_STOP: EXTERNAL_BLOCKER` (never declare `EARLY_STOP` on `VERIFIED` reports).
-- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass, finish cleanly without fake extra loops; if any mandatory empirical check fails, likewise iterate up to `3` bounded repair rounds before halting.
+- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass and $H$ survives the mandatory executed active pre-verdict falsification probe(s) (for `EXECUTED: true` reports), finish cleanly without fake extra loops; if any mandatory empirical check fails or an active falsification probe falsifies $H$, likewise iterate up to `3` bounded repair rounds before halting.
 - Whenever `REPAIR_ROUNDS_USED > 0` or `STATUS != VERIFIED`, log every round's revision and verdict in `## Iteration Log`. If any obligation remains undischarged after Round 3 (or upon a valid `EARLY_STOP`), trigger the Fail-Closed Rule immediately.
 
 ## Phase 4: Emit Report & Run Fail-Closed Validator
