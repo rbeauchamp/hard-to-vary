@@ -1,22 +1,65 @@
 #!/bin/sh
 set -eu
 
+if [ "${_HARD_TO_VARY_VERSION_PROBE:-0}" = "1" ]; then
+  exit 1
+fi
+
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 LOCAL_BIN="$REPO_ROOT/.lake/build/bin/hard-to-vary"
+PLUGIN_MANIFEST="$REPO_ROOT/plugin.json"
+
+if [ ! -f "$PLUGIN_MANIFEST" ] || [ ! -r "$PLUGIN_MANIFEST" ]; then
+  echo "hard-to-vary: unable to read valid SemVer version from $PLUGIN_MANIFEST" >&2
+  exit 1
+fi
+VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' < "$PLUGIN_MANIFEST" | head -n 1)"
+if ! printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+  echo "hard-to-vary: unable to read valid SemVer version from $PLUGIN_MANIFEST" >&2
+  exit 1
+fi
+
+NL='
+'
+
+binary_matches_version() {
+  candidate="$1"
+  expected_ver="$2"
+  if ! ver_out="$(_HARD_TO_VARY_VERSION_PROBE=1 "$candidate" --version </dev/null 2>/dev/null)"; then
+    return 1
+  fi
+  case "$ver_out" in
+    *"$NL"*)
+      return 1
+      ;;
+    "hard-to-vary $expected_ver ("*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
 
 if [ ! -L "$LOCAL_BIN" ] && [ -f "$LOCAL_BIN" ] && [ -x "$LOCAL_BIN" ]; then
-  exec "$LOCAL_BIN" "$@"
+  if binary_matches_version "$LOCAL_BIN" "$VERSION"; then
+    exec "$LOCAL_BIN" "$@"
+  fi
+  echo "hard-to-vary: ignoring local binary $LOCAL_BIN (does not match version $VERSION); falling back" >&2
 fi
 
-if command -v hard-to-vary >/dev/null 2>&1; then
-  exec hard-to-vary "$@"
-fi
-
-VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' < "$REPO_ROOT/plugin.json" | head -n 1)"
-if ! printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-  echo "hard-to-vary: unable to read valid SemVer version from $REPO_ROOT/plugin.json" >&2
-  exit 1
+if PATH_BIN="$(command -v hard-to-vary 2>/dev/null)" && [ -n "$PATH_BIN" ]; then
+  case "$PATH_BIN" in
+    /*) ;;
+    *) PATH_BIN="$PWD/$PATH_BIN" ;;
+  esac
+  if [ "$PATH_BIN" != "$LOCAL_BIN" ] && [ -f "$PATH_BIN" ] && [ -x "$PATH_BIN" ]; then
+    if binary_matches_version "$PATH_BIN" "$VERSION"; then
+      exec "$PATH_BIN" "$@"
+    fi
+    echo "hard-to-vary: ignoring PATH binary $PATH_BIN (does not match version $VERSION); falling back" >&2
+  fi
 fi
 
 OS="$(uname -s)"
@@ -53,7 +96,10 @@ if [ -L "$CACHED_BIN" ] || { [ -e "$CACHED_BIN" ] && [ ! -f "$CACHED_BIN" ]; }; 
   exit 1
 fi
 if [ ! -L "$CACHED_BIN" ] && [ -f "$CACHED_BIN" ] && [ -x "$CACHED_BIN" ]; then
-  exec "$CACHED_BIN" "$@"
+  if binary_matches_version "$CACHED_BIN" "$VERSION"; then
+    exec "$CACHED_BIN" "$@"
+  fi
+  echo "hard-to-vary: ignoring cached binary $CACHED_BIN (does not match version $VERSION); falling back" >&2
 fi
 
 TMP_DIR=""
@@ -222,6 +268,10 @@ if [ -n "$TARGET" ]; then
     CACHED_TMP="$(mktemp -- "$CACHE_BASE/hard-to-vary.tmp.XXXXXX")"
     cp -- "$TMP_DIR/extract/hard-to-vary" "$CACHED_TMP"
     chmod -- 0755 "$CACHED_TMP"
+    if ! binary_matches_version "$CACHED_TMP" "$VERSION"; then
+      echo "hard-to-vary: downloaded release binary does not match version $VERSION" >&2
+      exit 1
+    fi
     if [ -L "$CACHED_BIN" ] || { [ -e "$CACHED_BIN" ] && [ ! -f "$CACHED_BIN" ]; }; then
       echo "hard-to-vary: refusing unsafe cache target: $CACHED_BIN" >&2
       exit 1
@@ -245,7 +295,11 @@ if [ -f "$REPO_ROOT/lakefile.toml" ] && command -v lake >/dev/null 2>&1; then
   fi
   (cd -- "$REPO_ROOT" && lake build --wfail hard-to-vary) >&2
   if [ ! -L "$LOCAL_BIN" ] && [ -f "$LOCAL_BIN" ] && [ -x "$LOCAL_BIN" ]; then
-    exec "$LOCAL_BIN" "$@"
+    if binary_matches_version "$LOCAL_BIN" "$VERSION"; then
+      exec "$LOCAL_BIN" "$@"
+    fi
+    echo "hard-to-vary: built binary $LOCAL_BIN does not match version $VERSION" >&2
+    exit 1
   fi
 fi
 
