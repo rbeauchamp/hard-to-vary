@@ -25,8 +25,10 @@ Select the domain-matched mode (never fake `FORMAL_PROOF` via a toy surrogate on
 ## Phase 1: Lock Baseline Facts & Competing Hypotheses
 
 Before running experiments or proofs, lock the explanatory framework $\mathcal{F}$ (recording a content SHA-256 digest when written to disk) per `SPEC.md` §2–§3:
-1. Lock $\Gamma$, $O$, complexity metric $C(H)$, component removal ($\subsetneq$), and non-trivial perturbations ($\delta$).
-2. **Competing Rivals (Mandatory for `EMPIRICAL`):** State at least **two competing candidate hypotheses** ($H_1, H_2, \dots$) that could plausibly account for $O$ before inspecting held-out data or running ablations, so subsequent tests genuinely separate rivals rather than confirming a single narrative.
+1. Lock $\Gamma$, $O$, complexity metric $C(H)$, component removal ($\subsetneq$), and non-trivial perturbations ($\delta$). For `FORMAL_PROOF` defect, soundness, and specification audits, include **representation and order perturbations** in $\delta$ (for example, valid reordered lists tested against order-sensitive sublist predicates).
+2. **Competing Rivals (Mandatory for `EMPIRICAL` and `FORMAL_PROOF` Defect/Soundness/Spec Audits):**
+   - **In `EMPIRICAL` mode:** State at least **two competing candidate hypotheses** ($H_1, H_2, \dots$) that could plausibly account for $O$ before inspecting held-out data or running ablations, so subsequent tests genuinely separate rivals rather than confirming a single narrative.
+   - **In `FORMAL_PROOF` defect, soundness, and specification audits:** Explicitly state and attempt to prove the **Steelman / Existing-Sufficiency Rival ($H_0$)** (*"existing artifacts already compose to establish the intended claim on its proper domain"*) before claiming a defect or narrowing signatures in place, and verify every proposed prose or code resolution option against primary type and invariant definitions.
 
 **Immutability Rule:** Once locked, NEVER weaken $\Gamma$, drop observations from $O$, or trivialize $\delta$ to force a pass.
 
@@ -38,19 +40,26 @@ Before testing macro-level mechanisms, mechanically verify every local algebraic
 
 Execute real local checkers (`lean`, `z3`, `cvc5`, or domain diagnostics for `EMPIRICAL` investigations) and capture raw commands and outputs:
 
-- **In `FORMAL_PROOF` mode** (Formal Verification & AXp/CXp duality): Discharge all 5 obligations mechanically over exact semantics — witness model for $\Gamma \cup \{H\}$ (**Consistency**), kernel proof or `unsat` for $\Gamma \cup \{H\} \vdash O$ (**Adequacy**), countermodels for every strict sub-theory $H' \subsetneq H$ (**Minimality**), countermodels under non-trivial $\delta$-perturbations (**Local Rigidity**), and a novel consequence $O_{\text{novel}}$ entailed by $\Gamma \cup \{H\}$ but not $\Gamma \cup \{O\}$ (**Non-Trivial Reach**).
+- **In `FORMAL_PROOF` mode** (Formal Verification & AXp/CXp duality): Discharge all 5 obligations mechanically over exact semantics — witness model for $\Gamma \cup \{H\}$ (**Consistency**), kernel proof or `unsat` for $\Gamma \cup \{H\} \vdash O$ (**Adequacy**), countermodels for every strict sub-theory $H' \subsetneq H$ (**Minimality**), countermodels under non-trivial $\delta$-perturbations including representation/order perturbations (**Local Rigidity**), and a novel consequence $O_{\text{novel}}$ entailed by $\Gamma \cup \{H\}$ but not $\Gamma \cup \{O\}$ (**Non-Trivial Reach**). On defect, soundness, and specification audits, test and separate $H$ from the Phase 1 Steelman / Existing-Sufficiency Rival ($H_0$) (`ExplanatoryFramework.SeparatesRivals` / `RefutedBy` in `HardToVary.Obligations`), and verify proposed prose or code resolution options against primary type and invariant definitions.
 - **In `EMPIRICAL` mode** (Halpern–Pearl SCMs, MDL/Identifiability & Rival-Splitting Testing):
   - **Code Premise Checks & Adequacy:** Ground the causal mechanism in Phase 2 checked premises while separating checked facts from dynamical projections in the TCB.
   - **Minimality:** Run controlled single-defect Halpern–Pearl $do$-interventions or equal-budget subtractive ablations verifying each retained component carries load and rules out memorization ($C(H) + C(O \mid H)$).
   - **Local Rigidity:** Run pre-registered perturbation sweeps (parameter/load/scale ladders, precision parity, boundary checks) and flag any unidentifiable free parameter that survives perturbation.
   - **Non-Trivial Reach ($O_{\text{novel}}$ — Mandatory):** Lock at least one sharp, quantitative prediction that **splits $H$ from the Phase 1 competing rivals**, and check it against uninspected held-out telemetry (zero retuning) or unseen environments.
 
+### Active Pre-Verdict Falsification Probes (Mandatory Before Final Verdict)
+
+Before finalizing any `EXECUTED: true` report (in either `FORMAL_PROOF` or `EMPIRICAL` mode), run at least one deliberate **active falsification probe** in an isolated disposable copy outside tracked trees (or directly against the executing checker boundary) trying to *break* $H$'s claimed enforcement scope or boundary—for example, injecting an unused axiom into an imported helper, adding an unpinned file, or passing a boundary-bypass input:
+
+- Record both **(a) Executed Active Falsification Probe(s)** (raw command, exit code, and observed outcome) and **(b) Open External Falsifier** ($\neg O_{\text{novel}} \in \mathcal{L}_{\text{obs}}$) inside `## Falsification Protocol` (preserving the closed eleven-section report grammar).
+- If a probe falsifies $H$ (`RefutedBy`), **do not** emit `STATUS: VERIFIED` for the overclaim: narrow or revise $H$ within the bounded repair loop below without weakening locked $\Gamma$, $O$, or $\delta$, re-run checks and active falsification probes, and log the revision in `## Iteration Log`.
+
 ### Mandatory Bounded Repair Loop (Max 3 Rounds)
 
-On any failing required check, you **MUST** iterate up to **3** bounded repair rounds (fixing proof tactics, syntax, or refining $H$) before emitting `PARTIAL` or `FAILED`. NEVER weaken $\Gamma$, drop observations from $O$, or neuter $\delta$.
+On any failing required check or falsifying active probe, you **MUST** iterate up to **3** bounded repair rounds (fixing proof tactics, syntax, or refining $H$) before emitting `PARTIAL` or `FAILED`. NEVER weaken $\Gamma$, drop observations from $O$, or neuter $\delta$.
 
 - **In `FORMAL_PROOF` mode:** An executed non-`VERIFIED` report is rejected fail-closed (`prematureFormalProofExit`) unless you either exhausted all `3/3` repair rounds or declared an explicit `EARLY_STOP: PROVED_IMPOSSIBLE` or `EARLY_STOP: EXTERNAL_BLOCKER` (never declare `EARLY_STOP` on `VERIFIED` reports).
-- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass, finish cleanly without fake extra loops; if any mandatory empirical check fails, likewise iterate up to `3` bounded repair rounds before halting.
+- **In `EMPIRICAL` mode:** Once all mandatory empirical checks (`## Code Premise Checks`, `## Minimality`, `## Novel Reach`, plus Phase 4) pass and $H$ survives the mandatory executed active pre-verdict falsification probe(s) (for `EXECUTED: true` reports), finish cleanly without fake extra loops; if any mandatory empirical check fails or an active falsification probe falsifies $H$, likewise iterate up to `3` bounded repair rounds before halting.
 - Whenever `REPAIR_ROUNDS_USED > 0` or `STATUS != VERIFIED`, log every round's revision and verdict in `## Iteration Log`. If any obligation remains undischarged after Round 3 (or upon a valid `EARLY_STOP`), trigger the Fail-Closed Rule immediately.
 
 ## Phase 4: Emit Report & Run Fail-Closed Validator
@@ -68,7 +77,7 @@ OBLIGATIONS_DISCHARGED: <0-5>/5
 REPAIR_ROUNDS_USED: <0-3>/3
 ```
 
-On non-`VERIFIED` reports only, you may add `EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER` inside the YAML block. Include every required `## ` section for `(STATUS, MODE, EXECUTED, REPAIR_ROUNDS_USED)` from the closed eleven-section grammar in `SPEC.md` §4.2 (non-empty bodies, no duplicates, no unrecognized `## ` headings outside fenced code blocks).
+On non-`VERIFIED` reports only, you may add `EARLY_STOP: PROVED_IMPOSSIBLE | EXTERNAL_BLOCKER` inside the YAML block. Include every required `## ` section for `(STATUS, MODE, EXECUTED, REPAIR_ROUNDS_USED)` from the closed eleven-section grammar in `SPEC.md` §4.2 (non-empty bodies, no duplicates, no unrecognized `## ` headings outside fenced code blocks), recording both **(a) Executed Active Falsification Probe(s)** and **(b) Open External Falsifier** inside `## Falsification Protocol` on executed reports.
 
 Validate the report fail-closed before finalizing:
 

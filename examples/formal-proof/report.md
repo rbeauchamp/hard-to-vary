@@ -52,4 +52,12 @@ This proof covers the closed grammar and validation predicates in `HardToVaryCor
 
 ## Falsification Protocol
 
-A single counterexample report with `STATUS: VERIFIED` and `TOOLING: nOnE` accepted with exit code `0` by `hard-to-vary audit` refutes $H$.
+**(a) Executed Active Falsification Probe:** Deliberately attempted to break $H$'s claimed enforcement boundary across the unproved `HardToVary.CLI` stdin/audit wrapper by piping a mutated in-memory copy of this report with `TOOLING: nOnE` directly into the compiled validator (zero tracked files modified):
+
+```sh
+sed 's/^TOOLING: .*/TOOLING: nOnE/' examples/formal-proof/report.md | ./.lake/build/bin/hard-to-vary check --no-record -
+```
+
+Observed outcome: exit code `1`, `stderr`: `hard-to-vary: validation: STATUS is VERIFIED but TOOLING is 'none'`.
+
+**(b) Open External Falsifier:** A single counterexample report with `STATUS: VERIFIED` and `TOOLING: nOnE` (or any case variant of `none` or empty/whitespace-only tooling) accepted with exit code `0` by `hard-to-vary check` / `hard-to-vary audit` refutes $H$.

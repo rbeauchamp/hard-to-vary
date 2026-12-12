@@ -42,6 +42,12 @@ def HasNovelReach (h : Hyp) : Prop :=
     F.Entails h oNovel ∧
     ∃ m : Model, F.satisfiesBg m ∧ F.satisfiesObs m F.target ∧ ¬ F.satisfiesObs m oNovel
 
+def RefutedBy (h : Hyp) (obs : Obs) : Prop :=
+  ∃ m : Model, F.satisfiesBg m ∧ F.satisfiesHyp m h ∧ ¬ F.satisfiesObs m obs
+
+def SeparatesRivals (h₁ h₂ : Hyp) (oNovel : Obs) : Prop :=
+  F.Entails h₁ oNovel ∧ F.RefutedBy h₂ oNovel
+
 end ExplanatoryFramework
 
 structure HardToVaryExplanation {Model : Type u} {Hyp : Type v} {Obs : Type w}
@@ -114,5 +120,22 @@ theorem entails_conj_of_hardToVary {Model : Type u} {Hyp : Type v} {Obs : Type w
         F.satisfiesObs m F.target ∧ F.satisfiesObs m oNovel := by
   rcases cert.novelReach with ⟨oNovel, hent, _⟩
   exact ⟨oNovel, fun m hbg hhyp => ⟨cert.adequate m hbg hhyp, hent m hbg hhyp⟩⟩
+
+theorem not_entails_of_refutedBy {Model : Type u} {Hyp : Type v} {Obs : Type w}
+    {F : ExplanatoryFramework Model Hyp Obs} {h : Hyp} {obs : Obs}
+    (href : F.RefutedBy h obs) : ¬ F.Entails h obs := by
+  rcases href with ⟨m, hbg, hhyp, hnotObs⟩
+  exact fun hent => hnotObs (hent m hbg hhyp)
+
+theorem not_adequate_of_refutedBy_target {Model : Type u} {Hyp : Type v} {Obs : Type w}
+    {F : ExplanatoryFramework Model Hyp Obs} {h : Hyp}
+    (href : F.RefutedBy h F.target) : ¬ F.Adequate h :=
+  not_entails_of_refutedBy href
+
+theorem rivals_separated_not_both_entail {Model : Type u} {Hyp : Type v} {Obs : Type w}
+    {F : ExplanatoryFramework Model Hyp Obs} {h₁ h₂ : Hyp} {oNovel : Obs}
+    (hsep : F.SeparatesRivals h₁ h₂ oNovel) :
+    F.Entails h₁ oNovel ∧ ¬ F.Entails h₂ oNovel :=
+  ⟨hsep.1, not_entails_of_refutedBy hsep.2⟩
 
 end HardToVary
