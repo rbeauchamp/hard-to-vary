@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- **Active Falsification Probes, Steelman Rivals & Refutation Theorems (`#14`, `#15`):** Added `ExplanatoryFramework.RefutedBy`, `ExplanatoryFramework.SeparatesRivals`, `not_entails_of_refutedBy`, `not_adequate_of_refutedBy_target`, and `rivals_separated_not_both_entail` in `HardToVary/Obligations.lean` (zero axioms), and updated `SPEC.md`, `rules/AGENTS.md`, `skills/verify-explanation/SKILL.md`, and `examples/formal-proof/report.md` to require Steelman / Existing-Sufficiency Rivals ($H_0$) and representation/order perturbations on `FORMAL_PROOF` audits plus executed active pre-verdict boundary-falsification probes inside `## Falsification Protocol` on all `EXECUTED: true` reports.
+
+### Changed
+
+- **Deutsch & Popper Terminology Alignment (`#12`):** Aligned `README.md` and `SPEC.md` terminology with Deutsch's hard-to-vary criterion and Popperian falsification framing while preserving the closed protocol and SSOT boundaries.
+
+### Fixed
+
+- **Release `no-comments.pin` Parity & Attestation Host Pinning (`#10`, `#11`):** Updated `.github/workflows/release.yml` to parse and validate `no-comments.pin` (`VERSION`, `DARWIN_ARM64_SHA256`, `LINUX_X86_64_SHA256`) with strict host/architecture matching and `--max-time 120`, and pinned `gh attestation verify` in `scripts/hard-to-vary.sh` with `--hostname github.com`.
+- **SLSA Signer/Source-Ref Pinning, CLI IO Errors, Templates & `spec-check` CLI Coverage (`#16`, `#17`, `#18`, `#19`, `#20`):** Pinned `scripts/hard-to-vary.sh` (`SPEC.md` §4.4) `gh attestation verify` to `--signer-workflow "rbeauchamp/hard-to-vary/.github/workflows/release.yml"`, `--source-ref "refs/tags/v$VERSION"`, and `--deny-self-hosted-runners`; wrapped stdin reads (`-`) in `HardToVary.CLI.readInput` and matched `IO.Error.noFileOrDirectory` directly in `HardToVary.History.loadHistoryStats` so permission, symlink-loop, and non-directory parent IO errors (`EACCES`, `ELOOP`, `ENOTDIR`) are not masked as empty history; updated `hard-to-vary init` `.falsificationProtocol` placeholders and `examples/empirical/report.md` with `(a) Executed Active Falsification Probe(s)` and `(b) Open External Falsifier`; and extended `specification/tools/check.lean` (`checkCliAxioms`) to audit `HardToVary.History` and `HardToVary.CLI` theorems and fail closed on missing audit targets or `.axiomInfo`/`.opaqueInfo` declarations.
+- **Report Parser, Strict RFC 8259 JSONL `stats`, Terminal Sanitization & Full `spec-check` Audit (`#21`, `#22`, `#23`, `#24`, `#25`, `#26`):** Replaced binary fence tracking in `HardToVary/Sections.lean` with a latching 3-state `FenceState` (`outside`, `inside ticks`, `invalid`) rejecting malformed or 1–3 space indented closing or opening backtick fences and 0–3 space indented tilde (`~~~`) fences while preserving 4+ space indented code blocks and shorter nested backtick fences, and rejecting 1–3 space indented `## ` headings and 0–3 space indented tab-separated or bare `##` lines as `unknownHeading`; hardened `HardToVary/History.lean` with a strict RFC 8259 JSONL object/string/number parser (rejecting trailing commas, duplicate/unknown keys, leading zeros, unescaped `< 0x20` control characters, and lone/invalid UTF-16 surrogates while decoding valid surrogate pairs), bounded counts, sanitized `project` names, closed `error_code` allowlist, and `verdict`/`error_code` consistency; rejected C0 (`0x00`–`0x1F`) and DEL (`0x7F`) control characters in `TOOLING`, section bodies, and `--project`/`--history` flag values while sanitizing single-line text-mode `stderr` diagnostics and `top_error_codes` to printable ASCII (`sanitizeTerminalText`, `formatStderrDiagnostic`); synchronized `specification/` (`Adequacy`, `Healthy`, `Records`, `Explanations`, `Refinement`, `OwnersLogEntries`) and extended `specification/tools/check.lean` to import `HardToVary.Main` and audit both `.defnInfo` and `.thmInfo` declarations across `HardToVary.{History,CLI,Main}` against standard Lean axioms only.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

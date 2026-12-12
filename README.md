@@ -1,6 +1,6 @@
 # Hard to Vary
 
-[![CI](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml/badge.svg)](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/badge/release-v0.2.0-blue)](https://github.com/rbeauchamp/hard-to-vary/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
+[![CI](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml/badge.svg)](https://github.com/rbeauchamp/hard-to-vary/actions/workflows/ci.yml) [![Latest Release](https://img.shields.io/badge/release-v0.3.0-blue)](https://github.com/rbeauchamp/hard-to-vary/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
 
 An explanation that fits the symptoms in front of you can still be easy to vary: carrying unchecked premises, spare moving parts, or unrefuted rivals—and occasionally subtle hallucinations. Hard to Vary is an Antigravity plugin that puts high-stakes diagnoses through rigorous error correction and falsification before your coding agent calls them done, while staying silent on routine edits.
 
