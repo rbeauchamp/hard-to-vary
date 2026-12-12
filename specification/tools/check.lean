@@ -26,6 +26,10 @@ def implModules : List Name :=
   , `HardToVary.Sections
   , `HardToVary.Validate ]
 
+def cliModules : List Name :=
+  [ `HardToVary.History
+  , `HardToVary.CLI ]
+
 def hasMatchComponent : Name → Bool
   | .anonymous => false
   | .str parent s => s.startsWith "match_" || hasMatchComponent parent
@@ -193,6 +197,9 @@ def specCheckTargets (env : Environment) : List Name :=
     else acc
 
 def checkConstantAxioms (n : Name) : CoreM Unit := do
+  let env ← getEnv
+  unless (env.find? n).isSome do
+    throwError "axiom audit target {n} is missing from environment"
   let axioms ← collectAxioms n
   for ax in axioms do
     unless allowedAxioms.contains ax do
@@ -220,6 +227,30 @@ def checkAxioms (built : Array Name) : CoreM Nat := do
         throwError "disallowed opaque declaration {ci.name} in {modName}"
       | _ => pure ()
   pure targets.length
+
+def checkCliAxioms : CoreM Nat := do
+  let env ← getEnv
+  let mut audited := 0
+  for modName in cliModules do
+    let some modIdx := env.getModuleIdx? modName
+      | throwError "CLI module {modName} is not imported in environment"
+    let some modData := env.header.moduleData[modIdx.toNat]?
+      | throwError "missing moduleData for {modName}"
+    let mut modCount := 0
+    for ci in modData.constants do
+      match ci with
+      | .thmInfo _ =>
+        checkConstantAxioms ci.name
+        modCount := modCount + 1
+      | .axiomInfo _ =>
+        throwError "disallowed axiom declaration {ci.name} in {modName}"
+      | .opaqueInfo _ =>
+        throwError "disallowed opaque declaration {ci.name} in {modName}"
+      | _ => pure ()
+    if modCount == 0 then
+      throwError "discovered zero theorem axiom targets in {modName}"
+    audited := audited + modCount
+  pure audited
 
 def hasCodeAuditTarget (ci : ConstantInfo) : Bool :=
   let consts := ci.type.getUsedConstants
@@ -274,10 +305,12 @@ public unsafe def main (args : List String) : IO Unit := do
     #[ { module := `HardToVary.Header, importAll := true }
      , { module := `HardToVary.Sections, importAll := true }
      , { module := `HardToVary.Validate, importAll := true }
+     , { module := `HardToVary.History, importAll := true }
+     , { module := `HardToVary.CLI, importAll := true }
      , { module := `HardToVarySpecification, importAll := true } ]
   let env ← importModules mods {} (loadExts := true)
   let ctx : Core.Context := { fileName := "<check>", fileMap := default }
-  let ((implCountDecls, auditCount, axCount, confCount, implCount, reqCount, execCount), _) ←
+  let ((implCountDecls, auditCount, axCount, cliAxCount, confCount, implCount, reqCount, execCount), _) ←
       (Meta.MetaM.run' (do
     let impl ← implDecls (← getEnv)
     for recName in recordNames do
@@ -321,7 +354,8 @@ public unsafe def main (args : List String) : IO Unit := do
     unless executed.reached.all (fun (_, exe, _) => exe == `«hard-to-vary») do
       throwError "unexpected executable in execution report: {repr executed.reached}"
     let axCount ← checkAxioms built
-    pure (impl.length, auditTargets.length, axCount, confirmed.counted.length,
+    let cliAxCount ← checkCliAxioms
+    pure (impl.length, auditTargets.length, axCount, cliAxCount, confirmed.counted.length,
       implemented.implementations.length, required.theorems.length, executed.reached.length)
-    : Meta.MetaM (Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env := env }
-  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} confirmed_answers={confCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount}"
+    : Meta.MetaM (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env := env }
+  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} confirmed_answers={confCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount} cli_theorems_checked={cliAxCount}"
