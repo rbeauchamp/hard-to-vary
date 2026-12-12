@@ -161,8 +161,9 @@ def formalProofTemplateSections : List (SectionKind × String) :=
       "TODO: State the scope boundary and " ++ "conditions under which this " ++
       "explanation does not apply.")
   , (.falsificationProtocol,
-      "TODO: Provide a concrete executable " ++ "check that would falsify this " ++
-      "explanation.")
+      "TODO: Record (a) Executed Active " ++ "Falsification Probe(s) (raw command and " ++
+      "outcome probing the boundary) and (b) " ++ "Open External Falsifier (concrete check " ++
+      "that would falsify this explanation).")
   , (.iterationLog,
       "- Round 0 (template): Replace " ++ "placeholders, run real tools, iterate " ++
       "up to 3 bounded repair rounds on any " ++ "failing required check, and update " ++
@@ -204,8 +205,9 @@ def empiricalTemplateSections : List (SectionKind × String) :=
   , (.globalLimits,
       "TODO: State the boundary conditions " ++ "where this diagnosis does not apply.")
   , (.falsificationProtocol,
-      "TODO: Provide a concrete experiment " ++ "or check that would refute this " ++
-      "diagnosis.")
+      "TODO: Record (a) Executed Active " ++ "Falsification Probe(s) (raw command and " ++
+      "outcome probing the boundary) and (b) " ++ "Open External Falsifier (experiment or " ++
+      "check that would refute this diagnosis).")
   , (.iterationLog,
       "- Round 0 (template): Replace " ++ "placeholders, run real diagnostics, " ++
       "iterate up to 3 bounded repair rounds " ++ "on any failing mandatory check, and " ++
@@ -327,16 +329,16 @@ def parseArgs : List String → Except String Command
   | cmd :: _ => .error s!"unknown command '{cmd}' (expected 'check', 'audit', 'init', 'stats', '--version', or '--help')"
 
 def readInput (path : String) : IO (Except String String) := do
-  if path == "-" then
-    let stdin ← IO.getStdin
-    let content ← stdin.readToEnd
-    return .ok content
-  else
-    try
+  try
+    if path == "-" then
+      let stdin ← IO.getStdin
+      let content ← stdin.readToEnd
+      return .ok content
+    else
       let content ← IO.FS.readFile path
       return .ok content
-    catch err =>
-      return .error s!"failed to read '{path}': {err}"
+  catch err =>
+    return .error s!"failed to read '{path}': {err}"
 
 def resolveHistoryPath (override? : Option String) : IO (Option System.FilePath) := do
   match override? with
@@ -716,8 +718,8 @@ theorem formalProofTemplateSections_plain :
       (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
   · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
@@ -755,8 +757,8 @@ theorem empiricalTemplateSections_plain :
       (noLineBreak_append (by decide) (by decide))
       (startsPlainChar_append_right (by decide))
   · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
+      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
+      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
   · exact plainBodyLine_of_noLineBreak_start
       (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
       (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))

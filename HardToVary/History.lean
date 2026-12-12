@@ -507,15 +507,14 @@ def formatStatsText (s : StatsSummary) : String :=
     header ++ "\ntop_error_codes:\n" ++ String.intercalate "\n" topLines
 
 def loadHistoryStats (path : System.FilePath) : IO (Except String StatsSummary) := do
-  if !(← path.pathExists) then
-    return .ok emptyStats
   try
     let content ← IO.FS.readFile path
     match parseHistoryContent content with
     | .ok entries => return .ok (summarizeHistory entries)
     | .error err => return .error err
-  catch err =>
-    return .error s!"failed to read history '{path}': {err}"
+  catch
+    | .noFileOrDirectory .. => return .ok emptyStats
+    | err => return .error s!"failed to read history '{path}': {err}"
 
 theorem stripTrailingCR_of_no_cr (cs : List Char) (hcr : '\r' ∉ cs) :
     HardToVary.Header.stripTrailingCR cs = cs := by
