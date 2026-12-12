@@ -5,6 +5,7 @@ import LeanIntent.Cone
 import LeanIntent.CodeAudit
 import LeanIntent.Confirmation.Read
 import LeanIntent.Implementation.Read
+import LeanIntent.Required.Lake
 import LeanIntent.Required.Read
 import LeanIntent.Execution.Lake
 import LeanIntent.Execution.Read
@@ -72,17 +73,6 @@ def implDecls (env : Environment) : CoreM (List Name) := do
     if modCount == 0 then
       throwError "no implementation declarations found in {modName}"
   return acc.reverse
-
-def checkOwnerAuthority (confirmed : Confirmation.Report) : MetaM Unit := do
-  let ownerId : LeanIntent.Ident := HardToVarySpecification.Explanations.ownerId
-  let expectedCount := 9
-  unless confirmed.counted.length == expectedCount do
-    throwError "expected {expectedCount} counted owner answers, got {confirmed.counted.length}"
-  for (stmt, ans) in confirmed.counted do
-    unless stmt.source.recorded do
-      throwError "counted answer {stmt.id.toString} is missing source provenance"
-    unless ans.author == ⟨ownerId, none⟩ && ans.verdict == .confirmed do
-      throwError "answer {stmt.id.toString} on {ans.record} requires direct confirmed owner authority"
 
 section ExpectedRequired
 
@@ -312,7 +302,7 @@ public unsafe def main (args : List String) : IO Unit := do
      , { module := `HardToVarySpecification, importAll := true } ]
   let env ← importModules mods {} (loadExts := true)
   let ctx : Core.Context := { fileName := "<check>", fileMap := default }
-  let ((implCountDecls, auditCount, axCount, cliAxCount, confCount, implCount, reqCount, execCount), _) ←
+  let ((implCountDecls, auditCount, axCount, cliAxCount, implCount, reqCount, execCount), _) ←
       (Meta.MetaM.run' (do
     let impl ← implDecls (← getEnv)
     for recName in recordNames do
@@ -325,10 +315,9 @@ public unsafe def main (args : List String) : IO Unit := do
       else acc
     for tgt in auditTargets do
       CodeAudit.requireCodes tgt
-    let confirmed ← Confirmation.Read.check built
-    unless confirmed.findings.isEmpty do
-      throwError "confirmation findings: {confirmed.findings.length}"
-    checkOwnerAuthority confirmed
+    let ownersLogs ← Confirmation.Read.declaredIn built ``LeanIntent.OwnersLog
+    unless ownersLogs.isEmpty do
+      throwError "unexpected retired OwnersLog declaration(s) in built specification: {ownersLogs.toList}"
     let implemented ← Implementation.Read.check built
     unless implemented.findings.isEmpty do
       throwError "implementation findings: {repr implemented.findings}"
@@ -336,7 +325,7 @@ public unsafe def main (args : List String) : IO Unit := do
       throwError "deliverables still awaiting implementation: {repr implemented.awaiting}"
     unless implemented.implementations.length == recordNames.length do
       throwError "implementation count mismatch: expected {recordNames.length}, got {implemented.implementations.length}"
-    let required ← Required.Read.check built
+    let required ← Required.Read.check built (Required.lakePackageId specPkg)
     unless required.findings.isEmpty do
       throwError "required-theorems findings:\n{"\n".intercalate (required.findings.map (·.message))}"
     unless required.deferredO2Run.isEmpty do
@@ -357,7 +346,7 @@ public unsafe def main (args : List String) : IO Unit := do
       throwError "unexpected executable in execution report: {repr executed.reached}"
     let axCount ← checkAxioms built
     let cliAxCount ← checkCliAxioms
-    pure (impl.length, auditTargets.length, axCount, cliAxCount, confirmed.counted.length,
+    pure (impl.length, auditTargets.length, axCount, cliAxCount,
       implemented.implementations.length, required.theorems.length, executed.reached.length)
-    : Meta.MetaM (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env := env }
-  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} confirmed_answers={confCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount} cli_decls_checked={cliAxCount}"
+    : Meta.MetaM (Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env := env }
+  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount} cli_decls_checked={cliAxCount}"

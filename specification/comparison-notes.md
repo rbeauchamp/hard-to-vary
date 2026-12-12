@@ -42,7 +42,7 @@ All six comparison directions are proved in `specification/HardToVarySpecificati
 
 ## 4. Owner Fork Resolutions & Bounded-Iteration Amendment (Confirmed 2026-12-08)
 
-Both Step 4 owner forks and the v0.1.0 bounded-iteration amendment were answered and confirmed by `@rbeauchamp` on 2026-12-08 (recorded in `confirmation.md` and `HardToVarySpecification.OwnersLog`):
+Both Step 4 owner forks and the v0.1.0 bounded-iteration amendment were answered and confirmed by `@rbeauchamp` on 2026-12-08 (recorded in [confirmation.md](confirmation.md) and preserved historically in `HardToVarySpecification.OwnersLog` in Git history prior to `lean-intent` `v0.7.0` opt-in retirement):
 
 1. **Fork 1 (`parseHeaderRecord` — `MODE:` key optionality & mode naming):** Confirmed requiring `MODE:` explicitly in every YAML header (`parseHeader_separates_blind` refuses `fiveKeyHeaderInput`) and renaming modes to `FORMAL_PROOF` / `EMPIRICAL` (`formalProof` / `empirical`).
 2. **Fork 2 (`validateReportRecord` — `FORMAL_PROOF` `PARTIAL`/`FAILED` section requirements):** Confirmed keeping `Minimality`, `Local Rigidity`, and `Novel Reach` optional on `FORMAL_PROOF` `PARTIAL`/`FAILED` reports (`validateReport_separates_blind` accepts `formalProofPartialNoObligSectionsReport`, updated to `repairRoundsUsed := 3` with `.iterationLog`), while `EMPIRICAL` reports always require `Code Premise Checks`, `Minimality`, and `Novel Reach`.

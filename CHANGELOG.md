@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Opt-In `lean-intent v0.7.0`, `OwnersLog` Retirement & Shared Collaborator Governance (`#29`):** Upgraded `specification/` to `rbeauchamp/lean-intent` `v0.7.0` (`37284c35`), retired `specification/HardToVarySpecification/OwnersLog.lean` and `OwnersLogEntries.lean` (14,319 lines) into Git history, removed `Confirmation.Read.check` from `specification/tools/check.lean` while adding a fail-closed retired-`OwnersLog` guard and scoping `Required.Read.check` to `hard_to_vary_specification` via `Required.lakePackageId` (preserving 100% of `Cone`, `CodeAudit`, `Implementation`, `Required`, `Execution.Read.checkStrict`, and axiom checks), preserved verbatim 2026-12-08 confirmations in `specification/confirmation.md`, and aligned `GOVERNANCE.md` and `CONTRIBUTING.md` with the Shared Collaborator Protocol (peer convergence on routine and strictly-tightening fixes, explicit human Hard-Stop paths, hard ban on synthetic owner attribution, ban on `--admin` merges and unreviewed tag/release pushes, and immutable signed-tag pinning with upstream diff review).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
