@@ -37,14 +37,8 @@ All **9** counted answers in `HardToVarySpecification.OwnersLog.hardToVaryOwners
 
 - **Independent Blind Second-Model Comparison:** All 6 bidirectional separation theorems are proved in `HardToVarySpecification.Comparison` and registered in `HardToVarySpecification.Required` (zero `.cases` comparisons, zero unproved directions). See [comparison-notes.md](comparison-notes.md).
 - **Composite Types & CodeAudit:** Because all three deliverables operate on composite `HardToVary` types (`Header`, `Section`, `Report`, `HeaderError`, `SectionsError`, `ValidationError`) rather than `LeanIntent.Covered` primitives—keeping `lean-intent` strictly outside `HardToVaryCore`—`CodeAudit` discovers `0` primitive `Verdicts`/`WitnessVerdicts` targets and adequacy instead proves explicit degenerate/attack theorems (`*_interim_const_fails`, `*_extraTest_attack_fails`, `*_refuseGood_attack_fails`, per-input `OPair` + table attacks, healthy-owed, both models, and exhaustive `reason_classified`) for every record.
-- **Automated Gate (`lake exe spec-check`):**
-
-```text
-check ok: records=3 impl_excluded=49 code_audited=0 confirmed_answers=9 implemented=3 required_theorems=91 executed=3 axiom_checked=830
-```
+- **Automated Gate (`lake exe spec-check`):** See [specification/README.md](README.md#verification-gate) for the authoritative verification gate and current audited declaration counts.
 
 ## 4. Trusted Computing Base Boundary
 
-- **Proved (`HardToVaryCore` + `HardToVarySpecification`):** `parseHeader`, `parseSections`, and `validateReport` fulfill `parseHeaderRecord`, `parseSectionsRecord`, and `validateReportRecord` respectively; all 3 records are independent of all 49 implementation declarations (`Cone.requireIndependent`); all 3 functions are reached in compiled IR of `hard-to-vary` (`Execution.Read.checkStrict`); and all 830 specification declarations depend only on `[propext, Classical.choice, Quot.sound]`.
-- **Proved (`HardToVaryCLI`):** `formalProofTemplate_valid` and `empiricalTemplate_valid` prove both starter skeletons pass `HardToVary.Validate.auditReport`; `parseEntryLine_formatEntryJson`, `parseEntryLine_entryFromOk`, `parseEntryLine_entryFromError`, `parseHistoryContent_formatHistoryLines`, and `summarizeHistory_*` prove pure JSONL history round-trip and summary count-conservation invariants.
-- **Assumed / Unproved Boundary (Open Proof Obligations):** Lean `v4.36.0` kernel and runtime, `HardToVary.CLI` / `HardToVary.History` / `HardToVary.Main` filesystem/stdin/stdout/env/clock I/O, CLI argument parsing, JSON/text report and stats rendering, `scripts/hard-to-vary.sh`, and the factual accuracy of external solver/empirical evidence pasted into reports.
+See [SPEC.md §6](../SPEC.md#6-trusted-computing-base-boundaries--harness-support) for the authoritative Trusted Computing Base boundary (proved `HardToVaryCore`, `HardToVarySpecification`, and `HardToVaryCLI` invariants versus assumed boundaries) and [specification/README.md](README.md#verification-gate) for current `lake exe spec-check` audit coverage.
