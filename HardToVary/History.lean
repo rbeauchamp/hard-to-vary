@@ -38,6 +38,33 @@ def escapeJsonChar (c : Char) : String :=
 def quoteJson (s : String) : String :=
   "\"" ++ String.join (s.toList.map escapeJsonChar) ++ "\""
 
+def isPrintableAscii (c : Char) : Bool :=
+  32 ≤ c.toNat && c.toNat ≤ 126
+
+def escapeNonPrintableAscii (c : Char) : String :=
+  if isPrintableAscii c then
+    String.singleton c
+  else
+    let code := c.toNat
+    if code < 65536 then
+      let d1 := hexDigit ((code / 4096) % 16)
+      let d2 := hexDigit ((code / 256) % 16)
+      let d3 := hexDigit ((code / 16) % 16)
+      let d4 := hexDigit (code % 16)
+      "\\u" ++ String.ofList [d1, d2, d3, d4]
+    else
+      "?"
+
+def sanitizeTerminalText (s : String) : String :=
+  String.join (s.toList.map escapeNonPrintableAscii)
+
+def isProjectChar (c : Char) : Bool :=
+  c.isAlphanum || c == '-' || c == '_' || c == '.'
+
+def isValidProjectName (s : String) : Bool :=
+  !s.isEmpty && s != "." && s != ".." && s.toList.length ≤ 128 &&
+    s.toList.all isProjectChar
+
 def sanitizeProjectName (raw : String) : String :=
   let cleaned := String.ofList <|
     (raw.toList.take 128).map fun c =>
@@ -101,6 +128,50 @@ def errorCodeName : AuditError → String
   | .validation (.duplicateSection _) => "duplicateSection"
   | .validation (.emptySectionBody _) => "emptySectionBody"
   | .validation (.missingRequiredSection _) => "missingRequiredSection"
+
+def allowedErrorCodes : List String :=
+  [ "missingOpeningFence"
+  , "missingClosingFence"
+  , "malformedLine"
+  , "unknownKey"
+  , "duplicateKey"
+  , "missingKey"
+  , "invalidStatus"
+  , "invalidMode"
+  , "invalidExecuted"
+  , "invalidTooling"
+  , "unexecutedNonNoneTooling"
+  , "invalidObligationsDischarged"
+  , "invalidRepairRoundsUsed"
+  , "invalidEarlyStop"
+  , "unclosedCodeFence"
+  , "unknownHeading"
+  , "duplicateSection"
+  , "emptySectionBody"
+  , "obligationsOutOfRange"
+  , "repairRoundsOutOfRange"
+  , "verifiedWithoutExecution"
+  , "verifiedWithNoneTooling"
+  , "verifiedIncompleteObligations"
+  , "nonVerifiedFullObligations"
+  , "earlyStopOnVerified"
+  , "prematureFormalProofExit"
+  , "missingRequiredSection" ]
+
+def isAllowedErrorCode (code : String) : Bool :=
+  allowedErrorCodes.contains code
+
+def allowedHistoryKeys : List String :=
+  [ "ts_unix"
+  , "project"
+  , "mode"
+  , "status"
+  , "executed"
+  , "obligations_discharged"
+  , "repair_rounds_used"
+  , "early_stop"
+  , "verdict"
+  , "error_code" ]
 
 structure HistoryEntry where
   tsUnix : Nat
@@ -211,23 +282,52 @@ def hexVal (c : Char) : Option Nat :=
   else if 97 ≤ n && n ≤ 102 then some (n - 87)
   else none
 
+def parseHex4 (h1 h2 h3 h4 : Char) : Option Nat :=
+  match hexVal h1, hexVal h2, hexVal h3, hexVal h4 with
+  | some d1, some d2, some d3, some d4 =>
+      some (d1 * 4096 + d2 * 256 + d3 * 16 + d4)
+  | _, _, _, _ => none
+
 def parseJsonStringAux (acc : List Char) : List Char → Except String (String × List Char)
   | [] => .error "unterminated JSON string"
   | '"' :: rest => .ok (String.ofList acc.reverse, rest)
-  | '\\' :: '"' :: rest => parseJsonStringAux ('"' :: acc) rest
-  | '\\' :: '\\' :: rest => parseJsonStringAux ('\\' :: acc) rest
-  | '\\' :: '/' :: rest => parseJsonStringAux ('/' :: acc) rest
-  | '\\' :: 'n' :: rest => parseJsonStringAux ('\n' :: acc) rest
-  | '\\' :: 'r' :: rest => parseJsonStringAux ('\r' :: acc) rest
-  | '\\' :: 't' :: rest => parseJsonStringAux ('\t' :: acc) rest
-  | '\\' :: 'u' :: h1 :: h2 :: h3 :: h4 :: rest =>
-      match hexVal h1, hexVal h2, hexVal h3, hexVal h4 with
-      | some d1, some d2, some d3, some d4 =>
-          let code := d1 * 4096 + d2 * 256 + d3 * 16 + d4
-          parseJsonStringAux (Char.ofNat code :: acc) rest
-      | _, _, _, _ => .error "invalid \\u escape in JSON string"
-  | '\\' :: _ => .error "unsupported escape in JSON string"
-  | c :: rest => parseJsonStringAux (c :: acc) rest
+  | '\\' :: rest =>
+      match rest with
+      | '"' :: tail => parseJsonStringAux ('"' :: acc) tail
+      | '\\' :: tail => parseJsonStringAux ('\\' :: acc) tail
+      | '/' :: tail => parseJsonStringAux ('/' :: acc) tail
+      | 'b' :: tail => parseJsonStringAux (Char.ofNat 8 :: acc) tail
+      | 'f' :: tail => parseJsonStringAux (Char.ofNat 12 :: acc) tail
+      | 'n' :: tail => parseJsonStringAux ('\n' :: acc) tail
+      | 'r' :: tail => parseJsonStringAux ('\r' :: acc) tail
+      | 't' :: tail => parseJsonStringAux ('\t' :: acc) tail
+      | 'u' :: h1 :: h2 :: h3 :: h4 :: tail =>
+          match parseHex4 h1 h2 h3 h4 with
+          | none => .error "invalid \\u escape in JSON string"
+          | some code =>
+              if 55296 ≤ code && code ≤ 56319 then
+                match tail with
+                | '\\' :: 'u' :: l1 :: l2 :: l3 :: l4 :: tail2 =>
+                    match parseHex4 l1 l2 l3 l4 with
+                    | some lo =>
+                        if 56320 ≤ lo && lo ≤ 57343 then
+                          let cp := 65536 + (code - 55296) * 1024 + (lo - 56320)
+                          parseJsonStringAux (Char.ofNat cp :: acc) tail2
+                        else
+                          .error "invalid UTF-16 surrogate pair in JSON string"
+                    | none => .error "invalid \\u escape in JSON string"
+                | _ => .error "lone UTF-16 high surrogate in JSON string"
+              else if 56320 ≤ code && code ≤ 57343 then
+                .error "lone UTF-16 low surrogate in JSON string"
+              else
+                parseJsonStringAux (Char.ofNat code :: acc) tail
+      | 'u' :: _ => .error "invalid \\u escape in JSON string"
+      | _ => .error "unsupported escape in JSON string"
+  | c :: rest =>
+      if c.toNat < 32 then
+        .error "unescaped control character in JSON string"
+      else
+        parseJsonStringAux (c :: acc) rest
 
 def parseNatDigits (acc : Nat) : List Char → Nat × List Char
   | c :: rest =>
@@ -247,13 +347,23 @@ def parseJsonAtom (cs : List Char) : Except String (JsonAtom × List Char) :=
   | 't' :: 'r' :: 'u' :: 'e' :: rest => .ok (.bool true, rest)
   | 'f' :: 'a' :: 'l' :: 's' :: 'e' :: rest => .ok (.bool false, rest)
   | 'n' :: 'u' :: 'l' :: 'l' :: rest => .ok (.null, rest)
+  | '0' :: rest =>
+      match rest with
+      | next :: _ =>
+          if 48 ≤ next.toNat && next.toNat ≤ 57 then
+            .error "leading zero in JSON number"
+          else
+            .ok (.nat 0, rest)
+      | [] => .ok (.nat 0, [])
   | c :: rest =>
       let n := c.toNat
-      if 48 ≤ n && n ≤ 57 then
+      if 49 ≤ n && n ≤ 57 then
         let (v, rem) := parseNatDigits (n - 48) rest
         .ok (.nat v, rem)
-      else
+      else if isPrintableAscii c then
         .error s!"unexpected JSON value starting with '{c}'"
+      else
+        .error "unexpected non-printable character in JSON value"
   | [] => .error "unexpected end of JSON value"
 
 def parseJsonFieldsAux : Nat → List Char → List (String × JsonAtom) →
@@ -261,9 +371,6 @@ def parseJsonFieldsAux : Nat → List Char → List (String × JsonAtom) →
   | 0, _, _ => .error "JSON object exceeds nesting/field bound"
   | fuel + 1, cs, acc =>
       match skipWs cs with
-      | '}' :: rest =>
-          if (skipWs rest).isEmpty then .ok acc.reverse
-          else .error "trailing content after JSON object"
       | '"' :: rest =>
           match parseJsonStringAux [] rest with
           | .error err => .error err
@@ -280,16 +387,52 @@ def parseJsonFieldsAux : Nat → List Char → List (String × JsonAtom) →
                           else .error "trailing content after JSON object"
                       | _ => .error "expected ',' or '}' in JSON object"
               | _ => .error "expected ':' after JSON object key"
-      | _ => .error "expected JSON string key or '}'"
+      | '}' :: _ => .error "trailing comma in JSON object"
+      | _ => .error "expected JSON string key"
+
+def checkNoDuplicateJsonKeysAux (seen : List String) :
+    List (String × JsonAtom) → Except String Unit
+  | [] => .ok ()
+  | (k, _) :: rest =>
+      if seen.contains k then
+        .error s!"duplicate JSON key '{sanitizeTerminalText k}'"
+      else
+        checkNoDuplicateJsonKeysAux (k :: seen) rest
 
 def parseJsonObject (line : String) : Except String (List (String × JsonAtom)) :=
-  let cs := skipWs line.toList
-  match cs with
-  | '{' :: rest => parseJsonFieldsAux (rest.length + 1) rest []
+  match skipWs line.toList with
+  | '{' :: rest =>
+      match skipWs rest with
+      | '}' :: rem =>
+          if (skipWs rem).isEmpty then .ok []
+          else .error "trailing content after JSON object"
+      | cs =>
+          match parseJsonFieldsAux (cs.length + 1) cs [] with
+          | .error err => .error err
+          | .ok fields =>
+              match checkNoDuplicateJsonKeysAux [] fields with
+              | .error err => .error err
+              | .ok () => .ok fields
   | _ => .error "expected JSON object starting with '{'"
+
+def checkAllowedHistoryKeys : List (String × JsonAtom) → Except String Unit
+  | [] => .ok ()
+  | (k, _) :: rest =>
+      if allowedHistoryKeys.contains k then
+        checkAllowedHistoryKeys rest
+      else
+        .error s!"unknown history key '{sanitizeTerminalText k}'"
 
 def findField (fields : List (String × JsonAtom)) (k : String) : Option JsonAtom :=
   (fields.find? (fun p => p.1 == k)).map Prod.snd
+
+def parseProjectField : Option JsonAtom → Except String String
+  | some (.str s) =>
+      if isValidProjectName s then
+        .ok s
+      else
+        .error "invalid 'project' field"
+  | _ => .error "invalid or missing 'project' field"
 
 def parseModeField : Option JsonAtom → Except String (Option Mode)
   | some (.str "FORMAL_PROOF") => .ok (some .formalProof)
@@ -309,8 +452,13 @@ def parseExecutedField : Option JsonAtom → Except String (Option Bool)
   | some .null => .ok none
   | _ => .error "invalid or missing 'executed' field"
 
-def parseOptNatField (name : String) : Option JsonAtom → Except String (Option Nat)
-  | some (.nat n) => .ok (some n)
+def parseBoundedOptNatField (name : String) (maxVal : Nat) :
+    Option JsonAtom → Except String (Option Nat)
+  | some (.nat n) =>
+      if n ≤ maxVal then
+        .ok (some n)
+      else
+        .error s!"'{name}' value {n} exceeds maximum {maxVal}"
   | some .null => .ok none
   | _ => .error s!"invalid or missing '{name}' field"
 
@@ -326,37 +474,47 @@ def parseVerdictField : Option JsonAtom → Except String Bool
   | _ => .error "invalid or missing 'verdict' field"
 
 def parseErrorCodeField : Option JsonAtom → Except String (Option String)
-  | some (.str s) => .ok (some s)
+  | some (.str s) =>
+      if isAllowedErrorCode s then
+        .ok (some s)
+      else
+        .error s!"unknown or invalid 'error_code' value '{sanitizeTerminalText s}'"
   | some .null => .ok none
   | _ => .error "invalid or missing 'error_code' field"
 
 def parseEntryLine (line : String) : Except String HistoryEntry := do
   let fields ← parseJsonObject line
+  checkAllowedHistoryKeys fields
   let tsUnix ← match findField fields "ts_unix" with
     | some (.nat n) => .ok n
     | _ => .error "invalid or missing 'ts_unix' field"
-  let project ← match findField fields "project" with
-    | some (.str s) => .ok s
-    | _ => .error "invalid or missing 'project' field"
+  let project ← parseProjectField (findField fields "project")
   let mode ← parseModeField (findField fields "mode")
   let status ← parseStatusField (findField fields "status")
   let executed ← parseExecutedField (findField fields "executed")
-  let obligations ← parseOptNatField "obligations_discharged" (findField fields "obligations_discharged")
-  let repairRounds ← parseOptNatField "repair_rounds_used" (findField fields "repair_rounds_used")
+  let obligations ← parseBoundedOptNatField "obligations_discharged" 5
+    (findField fields "obligations_discharged")
+  let repairRounds ← parseBoundedOptNatField "repair_rounds_used" 3
+    (findField fields "repair_rounds_used")
   let earlyStop ← parseEarlyStopField (findField fields "early_stop")
   let verdictOk ← parseVerdictField (findField fields "verdict")
   let errorCode ← parseErrorCodeField (findField fields "error_code")
-  return {
-    tsUnix := tsUnix
-    project := project
-    mode := mode
-    status := status
-    executed := executed
-    obligationsDischarged := obligations
-    repairRoundsUsed := repairRounds
-    earlyStop := earlyStop
-    verdictOk := verdictOk
-    errorCode := errorCode }
+  if verdictOk && errorCode.isSome then
+    .error "inconsistent history entry: 'verdict' is 'ok' but 'error_code' is non-null"
+  else if !verdictOk && errorCode.isNone then
+    .error "inconsistent history entry: 'verdict' is 'error' but 'error_code' is null"
+  else
+    return {
+      tsUnix := tsUnix
+      project := project
+      mode := mode
+      status := status
+      executed := executed
+      obligationsDischarged := obligations
+      repairRoundsUsed := repairRounds
+      earlyStop := earlyStop
+      verdictOk := verdictOk
+      errorCode := errorCode }
 
 def parseHistoryLinesAux (lineNo : Nat) : List String → Except String (List HistoryEntry)
   | [] => .ok []
@@ -503,7 +661,8 @@ def formatStatsText (s : StatsSummary) : String :=
   if s.errorCodes.isEmpty then
     header ++ "\ntop_error_codes: none"
   else
-    let topLines := (s.errorCodes.take 10).map fun (c, n) => s!"  {c}: {n}"
+    let topLines := (s.errorCodes.take 10).map fun (c, n) =>
+      s!"  {sanitizeTerminalText c}: {n}"
     header ++ "\ntop_error_codes:\n" ++ String.intercalate "\n" topLines
 
 def loadHistoryStats (path : System.FilePath) : IO (Except String StatsSummary) := do
@@ -697,11 +856,151 @@ theorem sanitizeProjectName_idempotent (raw : String) :
     rw [htake, hmap, String.ofList_toList]
     simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
 
+theorem isValidProjectName_sanitizeProjectName (raw : String) :
+    isValidProjectName (sanitizeProjectName raw) = true := by
+  let cleaned := String.ofList ((raw.toList.take 128).map fun c =>
+    if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_')
+  have hdef : sanitizeProjectName raw =
+      if (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true then "unknown" else cleaned := rfl
+  rw [hdef]
+  by_cases hbad : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true
+  · simp only [hbad, ↓reduceIte]
+    decide
+  · have hfalse : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = false :=
+      Bool.eq_false_iff.mpr hbad
+    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.or_eq_false_iff] at hfalse
+    obtain ⟨⟨hne, hnd1⟩, hnd2⟩ := hfalse
+    have hlen : cleaned.toList.length ≤ 128 := by
+      simp [cleaned]
+      omega
+    have hall : cleaned.toList.all isProjectChar = true := by
+      rw [List.all_eq_true]
+      intro c hc
+      simp only [cleaned, String.toList_ofList, List.mem_map] at hc
+      rcases hc with ⟨x, _, rfl⟩
+      by_cases hx : (x.isAlphanum || x == '-' || x == '_' || x == '.') = true
+      · simp [isProjectChar, hx]
+      · simp [isProjectChar, hx]
+    unfold isValidProjectName
+    simp [hne, bne, hnd1, hnd2, hlen, hall]
+
+theorem isValidProjectName_safe {s : String} (h : isValidProjectName s = true) :
+    SafeJsonString s ∧ sanitizeProjectName s = s := by
+  unfold isValidProjectName at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, decide_eq_true_eq,
+    List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨hne, hnd1⟩, hnd2⟩, hlen⟩, hall⟩ := h
+  refine ⟨?_, ?_⟩
+  · intro c hc
+    exact isProjectChar_safe c (hall c hc)
+  · have htake : s.toList.take 128 = s.toList := List.take_of_length_le hlen
+    have hmap : (s.toList.map fun c =>
+        if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_') =
+        s.toList := by
+      rw [List.map_congr_left (g := id) (fun c hc => by
+        have hpc : (c.isAlphanum || c == '-' || c == '_' || c == '.') = true := hall c hc
+        simp [hpc])]
+      exact List.map_id s.toList
+    have hbad : (s.isEmpty || s == "." || s == "..") = false := by
+      have h1 : (s == ".") = false := beq_false_of_ne hnd1
+      have h2 : (s == "..") = false := beq_false_of_ne hnd2
+      simp [hne, h1, h2]
+    unfold sanitizeProjectName
+    dsimp only
+    rw [htake, hmap, String.ofList_toList]
+    simp [hbad]
+
 theorem errorCodeName_safe (err : AuditError) : SafeJsonString (errorCodeName err) := by
   cases err with
   | header e => cases e <;> (simp only [errorCodeName]; decide)
   | sections e => cases e <;> (simp only [errorCodeName]; decide)
   | validation e => cases e <;> (simp only [errorCodeName]; decide)
+
+theorem errorCodeName_mem_allowedErrorCodes (err : AuditError) :
+    errorCodeName err ∈ allowedErrorCodes := by
+  cases err with
+  | header e => cases e <;> (simp only [errorCodeName]; decide)
+  | sections e => cases e <;> (simp only [errorCodeName]; decide)
+  | validation e => cases e <;> (simp only [errorCodeName]; decide)
+
+theorem isAllowedErrorCode_iff (s : String) :
+    isAllowedErrorCode s = true ↔ s ∈ allowedErrorCodes := by
+  unfold isAllowedErrorCode
+  exact List.contains_iff_mem
+
+theorem allowedErrorCodes_safe {s : String} (hs : s ∈ allowedErrorCodes) :
+    SafeJsonString s := by
+  have hall : ∀ x ∈ allowedErrorCodes, SafeJsonString x := by decide
+  exact hall s hs
+
+theorem allowedErrorCodes_printable {s : String} (hs : s ∈ allowedErrorCodes) :
+    ∀ c ∈ s.toList, isPrintableAscii c = true := by
+  have hall : ∀ x ∈ allowedErrorCodes, ∀ c ∈ x.toList, isPrintableAscii c = true := by decide
+  exact hall s hs
+
+theorem hexDigit_printable (n : Nat) : isPrintableAscii (hexDigit n) = true := by
+  match n with
+  | 0 => decide | 1 => decide | 2 => decide | 3 => decide
+  | 4 => decide | 5 => decide | 6 => decide | 7 => decide
+  | 8 => decide | 9 => decide | 10 => decide | 11 => decide
+  | 12 => decide | 13 => decide | 14 => decide | 15 => decide
+  | _ + 16 => simp only [hexDigit]; decide
+
+theorem escapeNonPrintableAscii_printable (c : Char) :
+    ∀ ch ∈ (escapeNonPrintableAscii c).toList, isPrintableAscii ch = true := by
+  unfold escapeNonPrintableAscii
+  split
+  · rename_i hp
+    intro ch hch
+    rw [String.toList_singleton, List.mem_singleton] at hch
+    subst hch
+    exact hp
+  · dsimp only
+    split
+    · intro ch hch
+      simp only [String.toList_append, String.toList_ofList, List.mem_append] at hch
+      rcases hch with hpre | hhex
+      · have hp : ∀ x ∈ "\\u".toList, isPrintableAscii x = true := by decide
+        exact hp ch hpre
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hhex
+        rcases hhex with rfl | rfl | rfl | rfl
+        · exact hexDigit_printable _
+        · exact hexDigit_printable _
+        · exact hexDigit_printable _
+        · exact hexDigit_printable _
+    · intro ch hch
+      have hp : ∀ x ∈ "?".toList, isPrintableAscii x = true := by decide
+      exact hp ch hch
+
+theorem sanitizeTerminalText_printable (s : String) :
+    ∀ ch ∈ (sanitizeTerminalText s).toList, isPrintableAscii ch = true := by
+  unfold sanitizeTerminalText
+  intro ch hch
+  rw [String.toList_join, List.mem_flatMap] at hch
+  rcases hch with ⟨part, hpart, hch⟩
+  rw [List.mem_map] at hpart
+  rcases hpart with ⟨c, _, rfl⟩
+  exact escapeNonPrintableAscii_printable c ch hch
+
+theorem flatMap_escapeNonPrintableAscii_of_printable (cs : List Char)
+    (hcs : ∀ c ∈ cs, isPrintableAscii c = true) :
+    (cs.map escapeNonPrintableAscii).flatMap String.toList = cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    have hc := hcs c List.mem_cons_self
+    simp only [List.map_cons, List.flatMap_cons, escapeNonPrintableAscii, hc, ↓reduceIte,
+      String.toList_singleton, List.singleton_append]
+    exact congrArg (c :: ·) (ih (fun x hx => hcs x (List.mem_cons_of_mem _ hx)))
+
+theorem sanitizeTerminalText_of_printable {s : String}
+    (h : ∀ c ∈ s.toList, isPrintableAscii c = true) :
+    sanitizeTerminalText s = s := by
+  unfold sanitizeTerminalText
+  have hlist : (String.join (s.toList.map escapeNonPrintableAscii)).toList = s.toList := by
+    rw [String.toList_join, flatMap_escapeNonPrintableAscii_of_printable s.toList h]
+  exact String.ext_iff.mpr hlist
 
 theorem escapeJsonChar_of_safe {c : Char} (h1 : c ≠ '"') (h2 : c ≠ '\\') (h3 : 32 ≤ c.toNat) :
     escapeJsonChar c = String.singleton c := by
@@ -737,14 +1036,16 @@ theorem quoteJson_toList_of_safe {s : String} (hs : SafeJsonString s) :
   simp
 
 theorem parseJsonStringAux_safe (acc cs rest : List Char)
-    (hcs : ∀ c ∈ cs, c ≠ '"' ∧ c ≠ '\\') :
+    (hcs : ∀ c ∈ cs, c ≠ '"' ∧ c ≠ '\\' ∧ 32 ≤ c.toNat) :
     parseJsonStringAux acc (cs ++ '"' :: rest) =
       .ok (String.ofList (acc.reverse ++ cs), rest) := by
   induction cs generalizing acc with
   | nil => simp [parseJsonStringAux]
   | cons c cs ih =>
-    obtain ⟨hq, hb⟩ := hcs c List.mem_cons_self
-    have hcs' : ∀ x ∈ cs, x ≠ '"' ∧ x ≠ '\\' := fun x hx => hcs x (List.mem_cons_of_mem _ hx)
+    obtain ⟨hq, hb, hge⟩ := hcs c List.mem_cons_self
+    have hcs' : ∀ x ∈ cs, x ≠ '"' ∧ x ≠ '\\' ∧ 32 ≤ x.toNat :=
+      fun x hx => hcs x (List.mem_cons_of_mem _ hx)
+    have hnotlt : ¬ c.toNat < 32 := by omega
     have hstep : parseJsonStringAux acc (c :: (cs ++ '"' :: rest)) =
         parseJsonStringAux (c :: acc) (cs ++ '"' :: rest) := by
       conv => lhs; unfold parseJsonStringAux
@@ -752,16 +1053,52 @@ theorem parseJsonStringAux_safe (acc cs rest : List Char)
       · cases heq
       · exact absurd (List.cons.inj heq).1 hq
       · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · exact absurd (List.cons.inj heq).1 hb
-      · cases heq; rfl
+      · cases heq
+        simp [hnotlt]
     rw [List.cons_append, hstep]
     simpa [List.reverse_cons, List.append_assoc] using ih (c :: acc) hcs'
+
+theorem parseJsonStringAux_rejects_control (acc : List Char) (c : Char) (rest : List Char)
+    (hlt : c.toNat < 32) :
+    parseJsonStringAux acc (c :: rest) = .error "unescaped control character in JSON string" := by
+  have hq : c ≠ '"' := fun h => by subst h; exact absurd hlt (by decide)
+  have hb : c ≠ '\\' := fun h => by subst h; exact absurd hlt (by decide)
+  conv => lhs; unfold parseJsonStringAux
+  split <;> rename_i heq
+  · cases heq
+  · exact absurd (List.cons.inj heq).1 hq
+  · exact absurd (List.cons.inj heq).1 hb
+  · cases heq
+    simp [hlt]
+
+theorem parseJsonStringAux_rejects_lone_low_surrogate (acc : List Char)
+    (h1 h2 h3 h4 : Char) (rest : List Char) (code : Nat)
+    (hhex : parseHex4 h1 h2 h3 h4 = some code)
+    (hlo : 56320 ≤ code ∧ code ≤ 57343) :
+    parseJsonStringAux acc ('\\' :: 'u' :: h1 :: h2 :: h3 :: h4 :: rest) =
+      .error "lone UTF-16 low surrogate in JSON string" := by
+  unfold parseJsonStringAux
+  have hnotHi : (decide (55296 ≤ code) && decide (code ≤ 56319)) = false := by
+    cases hb : (decide (55296 ≤ code) && decide (code ≤ 56319)) with
+    | false => rfl
+    | true =>
+      exfalso
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
+      omega
+  have hisLo : (decide (56320 ≤ code) && decide (code ≤ 57343)) = true := by
+    simp [hlo.1, hlo.2]
+  simp [hhex, hnotHi, hisLo]
+
+theorem parseJsonStringAux_rejects_lone_high_surrogate_quote (acc : List Char)
+    (h1 h2 h3 h4 : Char) (rest : List Char) (code : Nat)
+    (hhex : parseHex4 h1 h2 h3 h4 = some code)
+    (hhi : 55296 ≤ code ∧ code ≤ 56319) :
+    parseJsonStringAux acc ('\\' :: 'u' :: h1 :: h2 :: h3 :: h4 :: '"' :: rest) =
+      .error "lone UTF-16 high surrogate in JSON string" := by
+  unfold parseJsonStringAux
+  have hisHi : (decide (55296 ≤ code) && decide (code ≤ 56319)) = true := by
+    simp [hhi.1, hhi.2]
+  simp [hhex, hisHi]
 
 theorem parseJsonAtom_quoteJson {s : String} (hs : SafeJsonString s) (rest : List Char) :
     parseJsonAtom ((quoteJson s).toList ++ rest) = .ok (.str s, rest) := by
@@ -769,7 +1106,7 @@ theorem parseJsonAtom_quoteJson {s : String} (hs : SafeJsonString s) (rest : Lis
   unfold parseJsonAtom
   have hws : skipWs ('"' :: (s.toList ++ '"' :: rest)) = '"' :: (s.toList ++ '"' :: rest) := rfl
   rw [hws]
-  simp only [parseJsonStringAux_safe [] s.toList rest (fun c hc => ⟨(hs c hc).1, (hs c hc).2.1⟩),
+  simp only [parseJsonStringAux_safe [] s.toList rest hs,
     List.reverse_nil, List.nil_append, String.ofList_toList]
 
 theorem digitChar_spec (d : Nat) (hd : d < 10) :
@@ -829,50 +1166,51 @@ theorem parseNatDigits_toString_nat (n : Nat) (ds : List Char) :
     simp [hdig.1, hdig.2.1, hrec]
 termination_by n
 
+theorem toString_nat_head_nonzero (n : Nat) (hpos : 0 < n) (d : Char) (ds : List Char)
+    (h : (toString n).toList = d :: ds) :
+    49 ≤ d.toNat ∧ d.toNat ≤ 57 := by
+  change (Nat.repr n).toList = d :: ds at h
+  by_cases hlt : n < 10
+  · rw [Nat.repr_of_lt hlt, String.toList_singleton] at h
+    have hd : d = Nat.digitChar n := (List.cons.inj h).1.symm
+    subst hd
+    have hdig := digitChar_spec n hlt
+    omega
+  · have hge : 10 ≤ n := by omega
+    rw [Nat.repr_of_ge hge, String.toList_append, String.toList_singleton] at h
+    have hne : (Nat.repr (n / 10)).toList ≠ [] := by
+      rw [Nat.repr_eq_ofList_toDigits, String.toList_ofList]
+      exact Nat.toDigits_ne_nil
+    cases hsub : (Nat.repr (n / 10)).toList with
+    | nil => exact absurd hsub hne
+    | cons d' ds' =>
+      rw [hsub, List.cons_append] at h
+      have hd : d' = d := (List.cons.inj h).1
+      subst hd
+      exact toString_nat_head_nonzero (n / 10) (by omega) d' ds' hsub
+termination_by n
+
+theorem parseJsonAtom_rejects_leading_zero (d : Char) (rest : List Char)
+    (hd : 48 ≤ d.toNat ∧ d.toNat ≤ 57) :
+    parseJsonAtom ('0' :: d :: rest) = .error "leading zero in JSON number" := by
+  unfold parseJsonAtom
+  have hws : skipWs ('0' :: d :: rest) = '0' :: d :: rest := rfl
+  rw [hws]
+  simp [hd.1, hd.2]
+
 theorem parseJsonAtom_toString_nat (n : Nat) (c : Char) (rest : List Char)
     (hnotDigit : ¬ (48 ≤ c.toNat ∧ c.toNat ≤ 57)) :
     parseJsonAtom ((toString n).toList ++ c :: rest) = .ok (.nat n, c :: rest) := by
-  have hne : (toString n).toList ≠ [] := by
-    change (Nat.repr n).toList ≠ []
-    rw [Nat.repr_eq_ofList_toDigits, String.toList_ofList]
-    exact Nat.toDigits_ne_nil
-  cases hlist : (toString n).toList with
-  | nil => exact absurd hlist hne
-  | cons d ds =>
-    have hd : 48 ≤ d.toNat ∧ d.toNat ≤ 57 :=
-      toString_nat_all_digits n d (by rw [hlist]; exact List.mem_cons_self)
-    have hws : skipWs (d :: (ds ++ c :: rest)) = d :: (ds ++ c :: rest) := by
-      have h1 : d ≠ ' ' := fun h => by subst h; exact absurd hd (by decide)
-      have h2 : d ≠ '\t' := fun h => by subst h; exact absurd hd (by decide)
-      have h3 : d ≠ '\r' := fun h => by subst h; exact absurd hd (by decide)
-      have h4 : d ≠ '\n' := fun h => by subst h; exact absurd hd (by decide)
-      unfold skipWs
-      simp [h1, h2, h3, h4]
-    have hparseStep : parseJsonAtom (d :: (ds ++ c :: rest)) =
-        .ok (.nat (parseNatDigits (d.toNat - 48) (ds ++ c :: rest)).1,
-          (parseNatDigits (d.toNat - 48) (ds ++ c :: rest)).2) := by
-      unfold parseJsonAtom
-      rw [hws]
-      split <;> rename_i heq
-      · have hq : d = '"' := (List.cons.inj heq).1
-        subst hq; exact absurd hd (by decide)
-      · have ht : d = 't' := (List.cons.inj heq).1
-        subst ht; exact absurd hd (by decide)
-      · have hf : d = 'f' := (List.cons.inj heq).1
-        subst hf; exact absurd hd (by decide)
-      · have hn : d = 'n' := (List.cons.inj heq).1
-        subst hn; exact absurd hd (by decide)
-      · cases heq
-        simp [hd.1, hd.2]
-      · cases heq
-    rw [List.cons_append, hparseStep]
-    have hzero : parseNatDigits (d.toNat - 48) (ds ++ c :: rest) =
-        parseNatDigits 0 ((toString n).toList ++ c :: rest) := by
-      rw [hlist, List.cons_append]
-      conv => rhs; unfold parseNatDigits
-      simp [hd.1, hd.2]
-    rw [hzero, parseNatDigits_toString_nat n (c :: rest)]
-    unfold parseNatDigits
+  by_cases hn0 : n = 0
+  · subst hn0
+    have hzero : (toString (0 : Nat)).toList = ['0'] := by
+      change (Nat.repr 0).toList = ['0']
+      rw [Nat.repr_of_lt (by omega), Nat.digitChar_eq_zero.mpr rfl]
+      rfl
+    rw [hzero, List.singleton_append]
+    unfold parseJsonAtom
+    have hws : skipWs ('0' :: c :: rest) = '0' :: c :: rest := rfl
+    rw [hws]
     have hfalse : (decide (48 ≤ c.toNat) && decide (c.toNat ≤ 57)) = false := by
       cases hb : (decide (48 ≤ c.toNat) && decide (c.toNat ≤ 57)) with
       | false => rfl
@@ -881,6 +1219,59 @@ theorem parseJsonAtom_toString_nat (n : Nat) (c : Char) (rest : List Char)
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
         exact hnotDigit hb
     simp [hfalse]
+  · have hpos : 0 < n := by omega
+    have hne : (toString n).toList ≠ [] := by
+      change (Nat.repr n).toList ≠ []
+      rw [Nat.repr_eq_ofList_toDigits, String.toList_ofList]
+      exact Nat.toDigits_ne_nil
+    cases hlist : (toString n).toList with
+    | nil => exact absurd hlist hne
+    | cons d ds =>
+      have hd : 49 ≤ d.toNat ∧ d.toNat ≤ 57 :=
+        toString_nat_head_nonzero n hpos d ds hlist
+      have hd48 : 48 ≤ d.toNat ∧ d.toNat ≤ 57 := ⟨by omega, hd.2⟩
+      have hws : skipWs (d :: (ds ++ c :: rest)) = d :: (ds ++ c :: rest) := by
+        have h1 : d ≠ ' ' := fun h => by subst h; exact absurd hd48 (by decide)
+        have h2 : d ≠ '\t' := fun h => by subst h; exact absurd hd48 (by decide)
+        have h3 : d ≠ '\r' := fun h => by subst h; exact absurd hd48 (by decide)
+        have h4 : d ≠ '\n' := fun h => by subst h; exact absurd hd48 (by decide)
+        unfold skipWs
+        simp [h1, h2, h3, h4]
+      have hparseStep : parseJsonAtom (d :: (ds ++ c :: rest)) =
+          .ok (.nat (parseNatDigits (d.toNat - 48) (ds ++ c :: rest)).1,
+            (parseNatDigits (d.toNat - 48) (ds ++ c :: rest)).2) := by
+        unfold parseJsonAtom
+        rw [hws]
+        split <;> rename_i heq
+        · have hq : d = '"' := (List.cons.inj heq).1
+          subst hq; exact absurd hd48 (by decide)
+        · have ht : d = 't' := (List.cons.inj heq).1
+          subst ht; exact absurd hd48 (by decide)
+        · have hf : d = 'f' := (List.cons.inj heq).1
+          subst hf; exact absurd hd48 (by decide)
+        · have hn : d = 'n' := (List.cons.inj heq).1
+          subst hn; exact absurd hd48 (by decide)
+        · have hz : d = '0' := (List.cons.inj heq).1
+          subst hz; exact absurd hd (by decide)
+        · cases heq
+          simp [hd.1, hd.2]
+        · cases heq
+      rw [List.cons_append, hparseStep]
+      have hzero : parseNatDigits (d.toNat - 48) (ds ++ c :: rest) =
+          parseNatDigits 0 ((toString n).toList ++ c :: rest) := by
+        rw [hlist, List.cons_append]
+        conv => rhs; unfold parseNatDigits
+        simp [hd48.1, hd48.2]
+      rw [hzero, parseNatDigits_toString_nat n (c :: rest)]
+      unfold parseNatDigits
+      have hfalse : (decide (48 ≤ c.toNat) && decide (c.toNat ≤ 57)) = false := by
+        cases hb : (decide (48 ≤ c.toNat) && decide (c.toNat ≤ 57)) with
+        | false => rfl
+        | true =>
+          exfalso
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
+          exact hnotDigit hb
+      simp [hfalse]
 
 theorem parseJsonFieldsAux_step_comma (fuel : Nat) (key : String) (valChars rest : List Char)
     (val : JsonAtom) (acc : List (String × JsonAtom))
@@ -895,8 +1286,7 @@ theorem parseJsonFieldsAux_step_comma (fuel : Nat) (key : String) (valChars rest
   have hws2 : skipWs (':' :: (valChars ++ ',' :: rest)) = ':' :: (valChars ++ ',' :: rest) := rfl
   have hws3 : skipWs (',' :: rest) = ',' :: rest := rfl
   simp only [hws1,
-    parseJsonStringAux_safe [] key.toList (':' :: (valChars ++ ',' :: rest))
-      (fun c hc => ⟨(hkey c hc).1, (hkey c hc).2.1⟩),
+    parseJsonStringAux_safe [] key.toList (':' :: (valChars ++ ',' :: rest)) hkey,
     List.reverse_nil, List.nil_append, String.ofList_toList, hws2, hval, hws3]
 
 theorem parseJsonFieldsAux_step_close (fuel : Nat) (key : String) (valChars : List Char)
@@ -912,10 +1302,76 @@ theorem parseJsonFieldsAux_step_close (fuel : Nat) (key : String) (valChars : Li
   have hws2 : skipWs (':' :: (valChars ++ ['}'])) = ':' :: (valChars ++ ['}']) := rfl
   have hws3 : skipWs ['}'] = ['}'] := rfl
   simp only [hws1,
-    parseJsonStringAux_safe [] key.toList (':' :: (valChars ++ ['}']))
-      (fun c hc => ⟨(hkey c hc).1, (hkey c hc).2.1⟩),
+    parseJsonStringAux_safe [] key.toList (':' :: (valChars ++ ['}'])) hkey,
     List.reverse_nil, List.nil_append, String.ofList_toList, hws2, hval, hws3]
   rfl
+
+theorem parseJsonFieldsAux_rejects_trailing_comma (fuel : Nat) (rest : List Char)
+    (acc : List (String × JsonAtom)) :
+    parseJsonFieldsAux (fuel + 1) ('}' :: rest) acc = .error "trailing comma in JSON object" := rfl
+
+theorem checkNoDuplicateJsonKeysAux_nodup (seen : List String)
+    (fields : List (String × JsonAtom))
+    (hok : checkNoDuplicateJsonKeysAux seen fields = .ok ()) :
+    (fields.map Prod.fst).Nodup ∧ ∀ k ∈ fields.map Prod.fst, k ∉ seen := by
+  induction fields generalizing seen with
+  | nil =>
+    exact ⟨List.nodup_nil, fun _ hm => by cases hm⟩
+  | cons p rest ih =>
+    rcases p with ⟨k, v⟩
+    unfold checkNoDuplicateJsonKeysAux at hok
+    split at hok
+    · cases hok
+    · rename_i hnot
+      have hkNotSeen : k ∉ seen := by
+        intro hmem
+        exact hnot (List.contains_iff_mem.mpr hmem)
+      obtain ⟨hnodupRest, hnotSeenRest⟩ := ih (k :: seen) hok
+      have hkNotRest : k ∉ rest.map Prod.fst := by
+        intro hmem
+        exact hnotSeenRest k hmem List.mem_cons_self
+      refine ⟨List.nodup_cons.mpr ⟨hkNotRest, hnodupRest⟩, ?_⟩
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hxRest
+      · exact hkNotSeen
+      · intro hxSeen
+        exact hnotSeenRest x hxRest (List.mem_cons_of_mem _ hxSeen)
+
+theorem parseJsonObject_keys_nodup {line : String} {fields : List (String × JsonAtom)}
+    (h : parseJsonObject line = .ok fields) :
+    (fields.map Prod.fst).Nodup := by
+  unfold parseJsonObject at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+        exact List.nodup_nil
+      · cases h
+    · split at h
+      · cases h
+      · rename_i fs _
+        split at h
+        · cases h
+        · rename_i hnodup
+          cases h
+          exact (checkNoDuplicateJsonKeysAux_nodup [] fields hnodup).1
+  · cases h
+
+theorem checkAllowedHistoryKeys_sound {fields : List (String × JsonAtom)}
+    (hok : checkAllowedHistoryKeys fields = .ok ()) :
+    ∀ p ∈ fields, p.1 ∈ allowedHistoryKeys := by
+  induction fields with
+  | nil => intro _ hp; cases hp
+  | cons p rest ih =>
+    rcases p with ⟨k, v⟩
+    unfold checkAllowedHistoryKeys at hok
+    split at hok
+    · rename_i hallow
+      intro q hq
+      rcases List.mem_cons.mp hq with rfl | hrest
+      · exact List.contains_iff_mem.mp hallow
+      · exact ih hok q hrest
+    · cases hok
 
 theorem parseJsonAtom_formatOptBoolJson (ob : Option Bool) (rest : List Char) :
     parseJsonAtom ((formatOptBoolJson ob).toList ++ rest) =
@@ -1062,6 +1518,19 @@ theorem formatEntryJson_no_nl_cr (e : HistoryEntry)
       (formatOptStrJson_no_nl_cr e.errorCode hcode))
       (by decide)
 
+theorem parseJsonObject_of_quote_list (line : String) (tail : List Char)
+    (h : line.toList = '{' :: '"' :: tail) :
+    parseJsonObject line =
+      match parseJsonFieldsAux (('"' :: tail).length + 1) ('"' :: tail) [] with
+      | .error err => .error err
+      | .ok fields =>
+          match checkNoDuplicateJsonKeysAux [] fields with
+          | .error err => .error err
+          | .ok () => .ok fields := by
+  unfold parseJsonObject
+  rw [h]
+  rfl
+
 theorem parseJsonObject_formatEntryJson (e : HistoryEntry)
     (hcode : ∀ s, e.errorCode = some s → SafeJsonString s) :
     parseJsonObject (formatEntryJson e) =
@@ -1079,33 +1548,43 @@ theorem parseJsonObject_formatEntryJson (e : HistoryEntry)
             | none => .null)
         , ("verdict", .str (if e.verdictOk then "ok" else "error"))
         , ("error_code", match e.errorCode with | some s => .str s | none => .null) ] := by
-  unfold parseJsonObject formatEntryJson
-  simp only [String.toList_append, List.append_assoc]
-  have hopen : ("{\"ts_unix\":".toList : List Char) =
-      '{' :: '"' :: ("ts_unix".toList ++ ['"', ':']) := rfl
-  have hk2 : (",\"project\":".toList : List Char) =
-      ',' :: '"' :: ("project".toList ++ ['"', ':']) := rfl
-  have hk3 : (",\"mode\":".toList : List Char) =
-      ',' :: '"' :: ("mode".toList ++ ['"', ':']) := rfl
-  have hk4 : (",\"status\":".toList : List Char) =
-      ',' :: '"' :: ("status".toList ++ ['"', ':']) := rfl
-  have hk5 : (",\"executed\":".toList : List Char) =
-      ',' :: '"' :: ("executed".toList ++ ['"', ':']) := rfl
-  have hk6 : (",\"obligations_discharged\":".toList : List Char) =
-      ',' :: '"' :: ("obligations_discharged".toList ++ ['"', ':']) := rfl
-  have hk7 : (",\"repair_rounds_used\":".toList : List Char) =
-      ',' :: '"' :: ("repair_rounds_used".toList ++ ['"', ':']) := rfl
-  have hk8 : (",\"early_stop\":".toList : List Char) =
-      ',' :: '"' :: ("early_stop".toList ++ ['"', ':']) := rfl
-  have hk9 : (",\"verdict\":".toList : List Char) =
-      ',' :: '"' :: ("verdict".toList ++ ['"', ':']) := rfl
-  have hk10 : (",\"error_code\":".toList : List Char) =
-      ',' :: '"' :: ("error_code".toList ++ ['"', ':']) := rfl
-  have hclose : ("}".toList : List Char) = ['}'] := rfl
-  rw [hopen, hk2, hk3, hk4, hk5, hk6, hk7, hk8, hk9, hk10, hclose]
-  simp only [List.cons_append, List.append_assoc, List.nil_append]
-  have hws0 : ∀ rest, skipWs ('{' :: rest) = '{' :: rest := fun _ => rfl
-  simp only [hws0]
+  have hline : (formatEntryJson e).toList =
+      '{' :: '"' :: ("ts_unix".toList ++ '"' :: ':' :: ((toString e.tsUnix).toList ++
+        ',' :: '"' :: ("project".toList ++ '"' :: ':' :: ((quoteJson (sanitizeProjectName e.project)).toList ++
+        ',' :: '"' :: ("mode".toList ++ '"' :: ':' :: ((quoteJson (formatModeOpt e.mode)).toList ++
+        ',' :: '"' :: ("status".toList ++ '"' :: ':' :: ((quoteJson (formatStatusOpt e.status)).toList ++
+        ',' :: '"' :: ("executed".toList ++ '"' :: ':' :: ((formatOptBoolJson e.executed).toList ++
+        ',' :: '"' :: ("obligations_discharged".toList ++ '"' :: ':' :: ((formatOptNatJson e.obligationsDischarged).toList ++
+        ',' :: '"' :: ("repair_rounds_used".toList ++ '"' :: ':' :: ((formatOptNatJson e.repairRoundsUsed).toList ++
+        ',' :: '"' :: ("early_stop".toList ++ '"' :: ':' :: ((formatEarlyStopJson e.earlyStop).toList ++
+        ',' :: '"' :: ("verdict".toList ++ '"' :: ':' :: ((quoteJson (if e.verdictOk then "ok" else "error")).toList ++
+        ',' :: '"' :: ("error_code".toList ++ '"' :: ':' :: ((formatOptStrJson e.errorCode).toList ++ ['}'])))))))))))))))))))) := by
+    unfold formatEntryJson
+    simp only [String.toList_append, List.append_assoc]
+    have hopen : ("{\"ts_unix\":".toList : List Char) =
+        '{' :: '"' :: ("ts_unix".toList ++ ['"', ':']) := rfl
+    have hk2 : (",\"project\":".toList : List Char) =
+        ',' :: '"' :: ("project".toList ++ ['"', ':']) := rfl
+    have hk3 : (",\"mode\":".toList : List Char) =
+        ',' :: '"' :: ("mode".toList ++ ['"', ':']) := rfl
+    have hk4 : (",\"status\":".toList : List Char) =
+        ',' :: '"' :: ("status".toList ++ ['"', ':']) := rfl
+    have hk5 : (",\"executed\":".toList : List Char) =
+        ',' :: '"' :: ("executed".toList ++ ['"', ':']) := rfl
+    have hk6 : (",\"obligations_discharged\":".toList : List Char) =
+        ',' :: '"' :: ("obligations_discharged".toList ++ ['"', ':']) := rfl
+    have hk7 : (",\"repair_rounds_used\":".toList : List Char) =
+        ',' :: '"' :: ("repair_rounds_used".toList ++ ['"', ':']) := rfl
+    have hk8 : (",\"early_stop\":".toList : List Char) =
+        ',' :: '"' :: ("early_stop".toList ++ ['"', ':']) := rfl
+    have hk9 : (",\"verdict\":".toList : List Char) =
+        ',' :: '"' :: ("verdict".toList ++ ['"', ':']) := rfl
+    have hk10 : (",\"error_code\":".toList : List Char) =
+        ',' :: '"' :: ("error_code".toList ++ ['"', ':']) := rfl
+    have hclose : ("}".toList : List Char) = ['}'] := rfl
+    rw [hopen, hk2, hk3, hk4, hk5, hk6, hk7, hk8, hk9, hk10, hclose]
+    simp only [List.cons_append, List.append_assoc, List.nil_append]
+  rw [parseJsonObject_of_quote_list _ _ hline]
   have hlen : ∀ t : List Char,
       ('"' :: ("ts_unix".toList ++ '"' :: ':' :: t)).length + 1 = (t.length + 1) + 10 := by
     intro t
@@ -1143,10 +1622,22 @@ theorem parseJsonObject_formatEntryJson (e : HistoryEntry)
   rcases e with ⟨_, _, _, _, _, _, _, _, _, ec⟩
   cases ec <;> rfl
 
+def ValidHistoryEntry (e : HistoryEntry) : Prop :=
+  (∀ n, e.obligationsDischarged = some n → n ≤ 5) ∧
+  (∀ n, e.repairRoundsUsed = some n → n ≤ 3) ∧
+  (e.verdictOk = true ↔ e.errorCode = none) ∧
+  (∀ s, e.errorCode = some s → s ∈ allowedErrorCodes)
+
 theorem parseEntryLine_formatEntryJson (e : HistoryEntry)
-    (hcode : ∀ s, e.errorCode = some s → SafeJsonString s) :
+    (hvalid : ValidHistoryEntry e) :
     parseEntryLine (formatEntryJson e) =
       .ok { e with project := sanitizeProjectName e.project } := by
+  obtain ⟨hobBound, hrepBound, hvConsistent, hcodeAllowed⟩ := hvalid
+  have hcodeSafe : ∀ s, e.errorCode = some s → SafeJsonString s :=
+    fun s hs => allowedErrorCodes_safe (hcodeAllowed s hs)
+  have hproj : parseProjectField (some (.str (sanitizeProjectName e.project))) =
+      .ok (sanitizeProjectName e.project) := by
+    simp [parseProjectField, isValidProjectName_sanitizeProjectName]
   have hmd : parseModeField (some (.str (formatModeOpt e.mode))) = .ok e.mode := by
     cases e.mode with
     | none => rfl
@@ -1158,14 +1649,22 @@ theorem parseEntryLine_formatEntryJson (e : HistoryEntry)
   have hex : parseExecutedField (some (match e.executed with | some b => .bool b | none => .null)) =
       .ok e.executed := by
     cases e.executed <;> rfl
-  have hob : parseOptNatField "obligations_discharged"
+  have hob : parseBoundedOptNatField "obligations_discharged" 5
       (some (match e.obligationsDischarged with | some n => .nat n | none => .null)) =
       .ok e.obligationsDischarged := by
-    cases e.obligationsDischarged <;> rfl
-  have hrep : parseOptNatField "repair_rounds_used"
+    cases h : e.obligationsDischarged with
+    | none => rfl
+    | some n =>
+      have hle := hobBound n h
+      simp [parseBoundedOptNatField, hle]
+  have hrep : parseBoundedOptNatField "repair_rounds_used" 3
       (some (match e.repairRoundsUsed with | some n => .nat n | none => .null)) =
       .ok e.repairRoundsUsed := by
-    cases e.repairRoundsUsed <;> rfl
+    cases h : e.repairRoundsUsed with
+    | none => rfl
+    | some n =>
+      have hle := hrepBound n h
+      simp [parseBoundedOptNatField, hle]
   have hes : parseEarlyStopField
       (some (match e.earlyStop with
         | some .provedImpossible => .str "PROVED_IMPOSSIBLE"
@@ -1179,10 +1678,35 @@ theorem parseEntryLine_formatEntryJson (e : HistoryEntry)
     cases e.verdictOk <;> rfl
   have hec : parseErrorCodeField
       (some (match e.errorCode with | some s => .str s | none => .null)) = .ok e.errorCode := by
-    cases e.errorCode <;> rfl
+    cases h : e.errorCode with
+    | none => rfl
+    | some s =>
+      have ha : isAllowedErrorCode s = true := (isAllowedErrorCode_iff s).mpr (hcodeAllowed s h)
+      simp [parseErrorCodeField, ha]
+  have hcheckAllow : ∀ (v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 : JsonAtom),
+      checkAllowedHistoryKeys
+        [ ("ts_unix", v1), ("project", v2), ("mode", v3), ("status", v4), ("executed", v5),
+          ("obligations_discharged", v6), ("repair_rounds_used", v7), ("early_stop", v8),
+          ("verdict", v9), ("error_code", v10) ] = .ok () := fun _ _ _ _ _ _ _ _ _ _ => rfl
+  have hcon1 : (e.verdictOk && e.errorCode.isSome) = false := by
+    cases hv : e.verdictOk with
+    | false => rfl
+    | true =>
+      have hnone : e.errorCode = none := hvConsistent.mp hv
+      simp [hnone]
+  have hcon2 : (!e.verdictOk && e.errorCode.isNone) = false := by
+    cases hv : e.verdictOk with
+    | true => rfl
+    | false =>
+      cases hc : e.errorCode with
+      | some _ => rfl
+      | none =>
+        have ht : e.verdictOk = true := hvConsistent.mpr hc
+        rw [hv] at ht
+        cases ht
   unfold parseEntryLine
-  rw [parseJsonObject_formatEntryJson e hcode]
-  simp only [findField, List.find?, beq_self_eq_true, Option.map_some,
+  rw [parseJsonObject_formatEntryJson e hcodeSafe]
+  simp only [hcheckAllow, findField, List.find?, beq_self_eq_true, Option.map_some,
     bind, Except.bind, pure, Except.pure]
   have hne1 : ("ts_unix" == "project") = false := rfl
   have hne2 : ("ts_unix" == "mode") = false := rfl
@@ -1234,23 +1758,292 @@ theorem parseEntryLine_formatEntryJson (e : HistoryEntry)
     hne21, hne22, hne23, hne24, hne25, hne26, hne27, hne28, hne29, hne30,
     hne31, hne32, hne33, hne34, hne35, hne36, hne37, hne38, hne39, hne40,
     hne41, hne42, hne43, hne44, hne45,
-    Option.map_some, hmd, hst, hex, hob, hrep, hes, hvok, hec]
+    Option.map_some, hproj, hmd, hst, hex, hob, hrep, hes, hvok, hec,
+    hcon1, hcon2, Bool.false_eq_true, ↓reduceIte]
 
-theorem parseEntryLine_entryFromOk (ts : Nat) (project : String) (r : Report) :
+theorem validateReport_bounds {r : Report} (h : validateReport r = .ok ()) :
+    r.header.obligationsDischarged ≤ 5 ∧ r.header.repairRoundsUsed ≤ 3 := by
+  unfold validateReport at h
+  split at h
+  · cases h
+  · rename_i hob
+    split at h
+    · cases h
+    · rename_i hrep
+      omega
+
+theorem auditReport_bounds {input : String} {r : Report} (h : auditReport input = .ok r) :
+    r.header.obligationsDischarged ≤ 5 ∧ r.header.repairRoundsUsed ≤ 3 := by
+  unfold auditReport at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · dsimp only at h
+      split at h
+      · cases h
+      · rename_i hval
+        cases h
+        exact validateReport_bounds hval
+
+theorem parseObligationsValue_le {s : String} {n : Nat}
+    (h : HardToVary.Header.parseObligationsValue s = some n) : n ≤ 5 := by
+  unfold HardToVary.Header.parseObligationsValue at h
+  split at h <;> cases h <;> decide
+
+theorem parseRepairRoundsValue_le {s : String} {n : Nat}
+    (h : HardToVary.Header.parseRepairRoundsValue s = some n) : n ≤ 3 := by
+  unfold HardToVary.Header.parseRepairRoundsValue at h
+  split at h <;> cases h <;> decide
+
+theorem parseHeader_bounds {input : String} {h : Header}
+    (hp : HardToVary.Header.parseHeader input = .ok h) :
+    h.obligationsDischarged ≤ 5 ∧ h.repairRoundsUsed ≤ 3 := by
+  unfold HardToVary.Header.parseHeader at hp
+  split at hp
+  · split at hp
+    · cases hp
+    · split at hp
+      · cases hp
+      · split at hp
+        · cases hp
+        · dsimp only at hp
+          split at hp
+          · cases hp
+          · split at hp
+            · cases hp
+            · split at hp
+              · cases hp
+              · split at hp
+                · cases hp
+                · split at hp
+                  · cases hp
+                  · split at hp
+                    · cases hp
+                    · split at hp
+                      · cases hp
+                      · split at hp
+                        · cases hp
+                        · split at hp
+                          · cases hp
+                          · split at hp
+                            · cases hp
+                            · split at hp
+                              · cases hp
+                              · split at hp
+                                · cases hp
+                                · split at hp
+                                  · cases hp
+                                  · rename_i hobEq
+                                    split at hp
+                                    · cases hp
+                                    · rename_i hrepEq
+                                      split at hp
+                                      · cases hp
+                                        exact ⟨parseObligationsValue_le hobEq, parseRepairRoundsValue_le hrepEq⟩
+                                      · split at hp
+                                        · cases hp
+                                        · cases hp
+                                          exact ⟨parseObligationsValue_le hobEq, parseRepairRoundsValue_le hrepEq⟩
+  · cases hp
+
+theorem parseEntryLine_entryFromOk (ts : Nat) (project : String) (r : Report)
+    (hob : r.header.obligationsDischarged ≤ 5)
+    (hrep : r.header.repairRoundsUsed ≤ 3) :
     parseEntryLine (formatEntryJson (entryFromOk ts project r)) =
       .ok (entryFromOk ts project r) := by
-  rw [parseEntryLine_formatEntryJson _ (fun _ h => by simp [entryFromOk] at h)]
+  have hvalid : ValidHistoryEntry (entryFromOk ts project r) := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro n hn
+      simp only [entryFromOk, Option.some.injEq] at hn
+      omega
+    · intro n hn
+      simp only [entryFromOk, Option.some.injEq] at hn
+      omega
+    · simp [entryFromOk]
+    · intro s hs
+      simp [entryFromOk] at hs
+  rw [parseEntryLine_formatEntryJson _ hvalid]
   simp [entryFromOk, sanitizeProjectName_idempotent]
 
+theorem parseEntryLine_entryFromOk_of_auditReport (ts : Nat) (project input : String)
+    {r : Report} (haudit : auditReport input = .ok r) :
+    parseEntryLine (formatEntryJson (entryFromOk ts project r)) =
+      .ok (entryFromOk ts project r) := by
+  obtain ⟨hob, hrep⟩ := auditReport_bounds haudit
+  exact parseEntryLine_entryFromOk ts project r hob hrep
+
 theorem parseEntryLine_entryFromError (ts : Nat) (project : String)
-    (hdr? : Option Header) (err : AuditError) :
+    (hdr? : Option Header) (err : AuditError)
+    (hbounds : ∀ h, hdr? = some h → h.obligationsDischarged ≤ 5 ∧ h.repairRoundsUsed ≤ 3) :
     parseEntryLine (formatEntryJson (entryFromError ts project hdr? err)) =
       .ok (entryFromError ts project hdr? err) := by
-  rw [parseEntryLine_formatEntryJson _ (fun s hs => by
-    simp only [entryFromError, Option.some.injEq] at hs
-    subst hs
-    exact errorCodeName_safe err)]
+  have hvalid : ValidHistoryEntry (entryFromError ts project hdr? err) := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro n hn
+      cases hdr? with
+      | none => simp [entryFromError] at hn
+      | some h =>
+        simp only [entryFromError, Option.map_some, Option.some.injEq] at hn
+        have hb := (hbounds h rfl).1
+        omega
+    · intro n hn
+      cases hdr? with
+      | none => simp [entryFromError] at hn
+      | some h =>
+        simp only [entryFromError, Option.map_some, Option.some.injEq] at hn
+        have hb := (hbounds h rfl).2
+        omega
+    · simp [entryFromError]
+    · intro s hs
+      simp only [entryFromError, Option.some.injEq] at hs
+      subst hs
+      exact errorCodeName_mem_allowedErrorCodes err
+  rw [parseEntryLine_formatEntryJson _ hvalid]
   simp [entryFromError, sanitizeProjectName_idempotent]
+
+theorem parseEntryLine_entryFromError_of_parseHeader (ts : Nat) (project input : String)
+    (err : AuditError) :
+    let hdr? := match HardToVary.Header.parseHeader input with
+      | .ok h => some h
+      | .error _ => none
+    parseEntryLine (formatEntryJson (entryFromError ts project hdr? err)) =
+      .ok (entryFromError ts project hdr? err) := by
+  dsimp only
+  cases hp : HardToVary.Header.parseHeader input with
+  | error _ =>
+    exact parseEntryLine_entryFromError ts project none err (fun _ h => by cases h)
+  | ok h =>
+    exact parseEntryLine_entryFromError ts project (some h) err (fun h' heq => by
+      cases heq
+      exact parseHeader_bounds hp)
+
+theorem parseEntryLine_sound {line : String} {e : HistoryEntry}
+    (h : parseEntryLine line = .ok e) :
+    ValidHistoryEntry e ∧ isValidProjectName e.project = true := by
+  unfold parseEntryLine at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  cases hobj : parseJsonObject line with
+  | error _ => simp only [hobj] at h; cases h
+  | ok fields =>
+    simp only [hobj] at h
+    cases hallow : checkAllowedHistoryKeys fields with
+    | error _ => simp only [hallow] at h; cases h
+    | ok _ =>
+      simp only [hallow] at h
+      cases hts : findField fields "ts_unix" with
+      | none => simp only [hts] at h; cases h
+      | some a =>
+        simp only [hts] at h
+        cases a with
+        | str _ | bool _ | null => cases h
+        | nat tsUnix =>
+          dsimp only at h
+          cases hproj : parseProjectField (findField fields "project") with
+          | error _ => simp only [hproj] at h; cases h
+          | ok project =>
+            simp only [hproj] at h
+            cases hmd : parseModeField (findField fields "mode") with
+            | error _ => simp only [hmd] at h; cases h
+            | ok mode =>
+              simp only [hmd] at h
+              cases hst : parseStatusField (findField fields "status") with
+              | error _ => simp only [hst] at h; cases h
+              | ok status =>
+                simp only [hst] at h
+                cases hex : parseExecutedField (findField fields "executed") with
+                | error _ => simp only [hex] at h; cases h
+                | ok executed =>
+                  simp only [hex] at h
+                  cases hob : parseBoundedOptNatField "obligations_discharged" 5
+                      (findField fields "obligations_discharged") with
+                  | error _ => simp only [hob] at h; cases h
+                  | ok obligations =>
+                    simp only [hob] at h
+                    cases hrep : parseBoundedOptNatField "repair_rounds_used" 3
+                        (findField fields "repair_rounds_used") with
+                    | error _ => simp only [hrep] at h; cases h
+                    | ok repairRounds =>
+                      simp only [hrep] at h
+                      cases hes : parseEarlyStopField (findField fields "early_stop") with
+                      | error _ => simp only [hes] at h; cases h
+                      | ok earlyStop =>
+                        simp only [hes] at h
+                        cases hv : parseVerdictField (findField fields "verdict") with
+                        | error _ => simp only [hv] at h; cases h
+                        | ok verdictOk =>
+                          simp only [hv] at h
+                          cases hec : parseErrorCodeField (findField fields "error_code") with
+                          | error _ => simp only [hec] at h; cases h
+                          | ok errorCode =>
+                            simp only [hec] at h
+                            split at h
+                            · cases h
+                            · rename_i hnot1
+                              split at h
+                              · cases h
+                              · rename_i hnot2
+                                cases h
+                                have hprojValid : isValidProjectName project = true := by
+                                  unfold parseProjectField at hproj
+                                  split at hproj
+                                  · split at hproj
+                                    · rename_i hvP
+                                      cases hproj
+                                      exact hvP
+                                    · cases hproj
+                                  · cases hproj
+                                have hobValid : ∀ n, obligations = some n → n ≤ 5 := by
+                                  intro n hn
+                                  unfold parseBoundedOptNatField at hob
+                                  split at hob
+                                  · split at hob
+                                    · rename_i hle
+                                      cases hob
+                                      cases hn
+                                      exact hle
+                                    · cases hob
+                                  · cases hob; cases hn
+                                  · cases hob
+                                have hrepValid : ∀ n, repairRounds = some n → n ≤ 3 := by
+                                  intro n hn
+                                  unfold parseBoundedOptNatField at hrep
+                                  split at hrep
+                                  · split at hrep
+                                    · rename_i hle
+                                      cases hrep
+                                      cases hn
+                                      exact hle
+                                    · cases hrep
+                                  · cases hrep; cases hn
+                                  · cases hrep
+                                have hcodeValid : ∀ s, errorCode = some s → s ∈ allowedErrorCodes := by
+                                  intro s hs
+                                  unfold parseErrorCodeField at hec
+                                  split at hec
+                                  · split at hec
+                                    · rename_i ha
+                                      cases hec
+                                      cases hs
+                                      exact (isAllowedErrorCode_iff s).mp ha
+                                    · cases hec
+                                  · cases hec; cases hs
+                                  · cases hec
+                                have hvCons : verdictOk = true ↔ errorCode = none := by
+                                  constructor
+                                  · intro ht
+                                    cases hc : errorCode with
+                                    | none => rfl
+                                    | some _ =>
+                                      exfalso
+                                      exact hnot1 (by simp [ht, hc])
+                                  · intro hn
+                                    cases hvb : verdictOk with
+                                    | true => rfl
+                                    | false =>
+                                      exfalso
+                                      exact hnot2 (by simp [hvb, hn])
+                                exact ⟨⟨hobValid, hrepValid, hvCons, hcodeValid⟩, hprojValid⟩
 
 def formatHistoryLines : List HistoryEntry → String
   | [] => ""
@@ -1271,7 +2064,7 @@ theorem splitLines_formatHistoryLines (entries : List HistoryEntry)
 
 theorem parseHistoryLinesAux_formatEntries (lineNo : Nat) (entries : List HistoryEntry)
     (hsan : ∀ e ∈ entries, e.project = sanitizeProjectName e.project)
-    (hcode : ∀ e ∈ entries, ∀ s, e.errorCode = some s → SafeJsonString s) :
+    (hvalid : ∀ e ∈ entries, ValidHistoryEntry e) :
     parseHistoryLinesAux lineNo (entries.map formatEntryJson ++ [""]) = .ok entries := by
   induction entries generalizing lineNo with
   | nil => rfl
@@ -1287,7 +2080,7 @@ theorem parseHistoryLinesAux_formatEntries (lineNo : Nat) (entries : List Histor
       rfl
     rw [hnonEmpty]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [parseEntryLine_formatEntryJson e (hcode e List.mem_cons_self)]
+    rw [parseEntryLine_formatEntryJson e (hvalid e List.mem_cons_self)]
     have heq : { e with project := sanitizeProjectName e.project } = e := by
       have hp := hsan e List.mem_cons_self
       cases e
@@ -1297,15 +2090,17 @@ theorem parseHistoryLinesAux_formatEntries (lineNo : Nat) (entries : List Histor
     dsimp only
     rw [ih (lineNo + 1)
       (fun x hx => hsan x (List.mem_cons_of_mem _ hx))
-      (fun x hx => hcode x (List.mem_cons_of_mem _ hx))]
+      (fun x hx => hvalid x (List.mem_cons_of_mem _ hx))]
 
 theorem parseHistoryContent_formatHistoryLines (entries : List HistoryEntry)
     (hsan : ∀ e ∈ entries, e.project = sanitizeProjectName e.project)
-    (hcode : ∀ e ∈ entries, ∀ s, e.errorCode = some s → SafeJsonString s) :
+    (hvalid : ∀ e ∈ entries, ValidHistoryEntry e) :
     parseHistoryContent (formatHistoryLines entries) = .ok entries := by
   unfold parseHistoryContent
+  have hcode : ∀ e ∈ entries, ∀ s, e.errorCode = some s → SafeJsonString s :=
+    fun e he s hs => allowedErrorCodes_safe ((hvalid e he).2.2.2 s hs)
   rw [splitLines_formatHistoryLines entries hcode]
-  exact parseHistoryLinesAux_formatEntries 1 entries hsan hcode
+  exact parseHistoryLinesAux_formatEntries 1 entries hsan hvalid
 
 theorem incrementCode_sum (code : String) (xs : List (String × Nat)) :
     ((incrementCode code xs).map Prod.snd).sum = (xs.map Prod.snd).sum + 1 := by
