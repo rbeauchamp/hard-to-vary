@@ -35,11 +35,11 @@ def joinLines : List String → String
   | x :: rest => x ++ "\n" ++ joinLines rest
 
 def HasNonWhitespace (s : String) : Prop :=
-  ∃ c ∈ s.toList, c.isWhitespace = false
+  ∃ c ∈ s.toList, c.isWhitespace = false ∧ 32 ≤ c.toNat ∧ c.toNat ≠ 127
 
 def ValidToolingString (s : String) : Prop :=
   s ≠ "" ∧
-    (∀ c ∈ s.toList, c ≠ '\n' ∧ c ≠ '\r' ∧ c ≠ '\x00') ∧
+    (∀ c ∈ s.toList, 32 ≤ c.toNat ∧ c.toNat ≠ 127) ∧
     (s.toList.head?.map Char.isWhitespace) ≠ some true ∧
     (s.toList.getLast?.map Char.isWhitespace) ≠ some true
 
@@ -215,8 +215,22 @@ def parseHeaderRecord : IntentRecord ParseHeaderFn where
     [ ⟨"ValidHeader", String × Header, fun p => ValidHeader p.1 p.2⟩
     , ⟨"HeaderRefusal", String × HeaderError, fun p => HeaderRefusal p.1 p.2⟩ ]
 
+inductive FenceState where
+  | outside
+  | inside (ticks : Nat)
+  | invalid
+  deriving @[expose] DecidableEq, @[expose] Repr
+
+def leadingSpaces : List Char → Nat
+  | ' ' :: rest => leadingSpaces rest + 1
+  | _ => 0
+
 def leadingBackticks : List Char → Nat
   | '`' :: rest => leadingBackticks rest + 1
+  | _ => 0
+
+def leadingTildes : List Char → Nat
+  | '~' :: rest => leadingTildes rest + 1
   | _ => 0
 
 def fenceOpen? (line : String) : Option Nat :=
@@ -224,20 +238,61 @@ def fenceOpen? (line : String) : Option Nat :=
   let rest := line.toList.drop n
   if n ≥ 3 ∧ '`' ∉ rest then some n else none
 
+def isDisallowedOutsideFence (line : String) : Bool :=
+  let cs := line.toList
+  let s := leadingSpaces cs
+  let afterSpaces := cs.drop s
+  if s ≤ 3 then
+    let t := leadingTildes afterSpaces
+    let b := leadingBackticks afterSpaces
+    let afterTicks := afterSpaces.drop b
+    t ≥ 3 || (s ≥ 1 && b ≥ 3 && !afterTicks.contains '`')
+  else
+    false
+
 def isFenceClose (k : Nat) (line : String) : Bool :=
   let n := leadingBackticks line.toList
   let rest := line.toList.drop n
   n ≥ k && rest.isEmpty
 
-def stepFence (fence? : Option Nat) (line : String) : Option Nat :=
-  match fence? with
-  | none => fenceOpen? line
-  | some k => if isFenceClose k line then none else some k
+def isInvalidFenceClose (k : Nat) (line : String) : Bool :=
+  let cs := line.toList
+  let s := leadingSpaces cs
+  let afterSpaces := cs.drop s
+  let n := leadingBackticks afterSpaces
+  let rest := afterSpaces.drop n
+  s ≤ 3 && n ≥ k && (s ≥ 1 || !rest.isEmpty)
+
+def stepFence (state : FenceState) (line : String) : FenceState :=
+  match state with
+  | .outside =>
+      if isDisallowedOutsideFence line then
+        .invalid
+      else
+        match fenceOpen? line with
+        | some k => .inside k
+        | none => .outside
+  | .inside k =>
+      if isFenceClose k line then
+        .outside
+      else if isInvalidFenceClose k line then
+        .invalid
+      else
+        .inside k
+  | .invalid => .invalid
 
 def headingTitle? (line : String) : Option String :=
-  match line.toList with
-  | '#' :: '#' :: ' ' :: rest => some (String.ofList rest)
-  | _ => none
+  let cs := line.toList
+  let s := leadingSpaces cs
+  if s ≤ 3 then
+    match cs.drop s with
+    | '#' :: '#' :: ' ' :: rest =>
+        if s == 0 then some (String.ofList rest) else some line
+    | '#' :: '#' :: '\t' :: _ => some line
+    | ['#', '#'] => some line
+    | _ => none
+  else
+    none
 
 def parseSectionKind? : String → Option SectionKind
   | "Framework" => some .framework
@@ -253,19 +308,19 @@ def parseSectionKind? : String → Option SectionKind
   | "Iteration Log" => some .iterationLog
   | _ => none
 
-def annotateFences : Option Nat → List String → List (Option Nat × String) × Option Nat
-  | fence?, [] => ([], fence?)
-  | fence?, line :: rest =>
-      let (tail, finalFence) := annotateFences (stepFence fence? line) rest
-      ((fence?, line) :: tail, finalFence)
+def annotateFences : FenceState → List String → List (FenceState × String) × FenceState
+  | state, [] => ([], state)
+  | state, line :: rest =>
+      let (tail, finalFence) := annotateFences (stepFence state line) rest
+      ((state, line) :: tail, finalFence)
 
 def groupRawSectionsAux (current : Option (String × List String)) :
-    List (Option Nat × String) → List (String × List String)
+    List (FenceState × String) → List (String × List String)
   | [] =>
       match current with
       | none => []
       | some (title, revBody) => [(title, revBody.reverse)]
-  | (none, line) :: rest =>
+  | (.outside, line) :: rest =>
       match headingTitle? line with
       | some title =>
           let done := match current with
@@ -275,17 +330,20 @@ def groupRawSectionsAux (current : Option (String × List String)) :
       | none =>
           let nextCur := current.map fun (t, rb) => (t, line :: rb)
           groupRawSectionsAux nextCur rest
-  | (some _, line) :: rest =>
+  | (.inside _, line) :: rest =>
+      let nextCur := current.map fun (t, rb) => (t, line :: rb)
+      groupRawSectionsAux nextCur rest
+  | (.invalid, line) :: rest =>
       let nextCur := current.map fun (t, rb) => (t, line :: rb)
       groupRawSectionsAux nextCur rest
 
-def rawSectionsOf (input : String) : List (String × List String) × Option Nat :=
-  let (annotated, finalFence) := annotateFences none (splitLines input)
+def rawSectionsOf (input : String) : List (String × List String) × FenceState :=
+  let (annotated, finalFence) := annotateFences .outside (splitLines input)
   (groupRawSectionsAux none annotated, finalFence)
 
 def ValidSections (input : String) (secs : List Section) : Prop :=
   let (raw, finalFence) := rawSectionsOf input
-  finalFence = none ∧
+  finalFence = .outside ∧
   raw.map (fun p => (parseSectionKind? p.1).map fun k => Section.mk k (joinLines p.2)) =
     secs.map some ∧
   (secs.map (·.kind)).Nodup ∧
@@ -293,7 +351,7 @@ def ValidSections (input : String) (secs : List Section) : Prop :=
 
 inductive SectionsRefusal (input : String) : SectionsError → Prop where
   | unclosedCodeFence :
-      (rawSectionsOf input).2 ≠ none →
+      (rawSectionsOf input).2 ≠ .outside →
       SectionsRefusal input .unclosedCodeFence
   | unknownHeading {title bodyLines} :
       (title, bodyLines) ∈ (rawSectionsOf input).1 →

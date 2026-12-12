@@ -25,13 +25,13 @@ lake build --wfail hard-to-vary
 
 `spec-check` checks all seven `lean-intent` verification surfaces with zero findings:
 
-1. **Cone independence (`Cone.requireIndependent`):** Excludes all `49` implementation declarations in `HardToVary.{Header,Sections,Validate}` from the definition cone of all `3` specification records.
+1. **Cone independence (`Cone.requireIndependent`):** Excludes all `61` implementation declarations in `HardToVary.{Header,Sections,Validate}` from the definition cone of all `3` specification records.
 2. **CodeAudit scan (`CodeAudit.requireCodes`):** Scans `HardToVarySpecification.*` for `Verdicts`/`WitnessVerdicts` targets (`0` targets because the three deliverables use composite `HardToVary` types to keep `lean-intent` out of `HardToVaryCore`, backed by explicit `*_interim_const_fails`, `*_extraTest_attack_fails`, `*_refuseGood_attack_fails`, and per-input `OPair` theorems).
 3. **Owner confirmation (`Confirmation.Read.check`):** Validates `HardToVarySpecification.OwnersLog.hardToVaryOwnersLog` with `9` counted direct owner answers (`@rbeauchamp`, all `confirmed`, all source-recorded).
 4. **Implementation registration (`Implementation.Read.check`):** Confirms all `3` deliverables are implemented (`0` awaiting).
 5. **Required obligations (`Required.Read.check`):** Audits all `91` required theorems across the `3` deliverables (`O2`, `O2Run`, `O3`, `O4`, `O5`, `not_o5_eq`, bidirectional `BlindComparison.records`, `OPair`, attack theorems, healthy-owed/both-models/reason-classified, owner consequences, and refinement theorems) with `0` deferred `O2Run`, `0` `.cases` comparisons, and `0` unproved comparison directions.
 6. **Strict execution reachability (`Execution.Read.checkStrict`):** Verifies all `3` proved implementations (`HardToVary.Header.parseHeader`, `HardToVary.Sections.parseSections`, `HardToVary.Validate.validateReport`, marked `@[noinline]`) are reached in compiled IR of the `hard-to-vary` executable.
-7. **Axiom audit:** Verifies all `830` `HardToVarySpecification.*` declarations and all built specification modules depend solely on `[propext, Classical.choice, Quot.sound]` with zero `sorry`, custom axioms, or `opaque` declarations.
+7. **Axiom audit:** Verifies all `899` `HardToVarySpecification.*` declarations, all built specification modules, and all `1200` `.defnInfo`/`.thmInfo` declarations across `HardToVary.{History,CLI,Main}` (`cli_decls_checked=1200`) depend solely on `[propext, Classical.choice, Quot.sound]` with zero `sorry`, custom axioms, or `opaque` declarations.
 
 ## Deliverables & Refinement Table
 
@@ -43,5 +43,5 @@ lake build --wfail hard-to-vary
 
 ## Additional Records
 
-- [confirmation.md](confirmation.md): Owner confirmation record (`2026-12-08`), Fork 1/2 decisions, bounded-iteration anti-quitting amendment, and TCB boundary.
+- [confirmation.md](confirmation.md): Owner confirmation record (`2026-12-08`), Fork 1/2 decisions, and bounded-iteration anti-quitting amendment.
 - [comparison-notes.md](comparison-notes.md): Independent Step 3 blind second-model integration and bidirectional separation theorems.

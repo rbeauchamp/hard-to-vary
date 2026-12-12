@@ -89,12 +89,15 @@ def parseEarlyStopValue : String → Option EarlyStopReason
   | "EXTERNAL_BLOCKER" => some .externalBlocker
   | _ => none
 
+def isControlChar (c : Char) : Bool :=
+  c.toNat < 32 || c.toNat == 127
+
 def isValidToolingString (s : String) : Bool :=
   let cs := s.toList
   match cs with
   | [] => false
   | first :: _ =>
-      let noForbidden := cs.all (fun c => c != '\n' && c != '\r' && c != '\x00')
+      let noForbidden := cs.all (fun c => !isControlChar c)
       let lastOk := match cs.reverse with
         | last :: _ => !last.isWhitespace
         | [] => false

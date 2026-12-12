@@ -971,7 +971,7 @@ theorem parseHeader_blind_separates :
 def trailingSpaceCloseFenceInput : String := "```yaml" ++ "\n" ++ "``` "
 
 theorem trailingSpaceCloseFence_raw :
-    rawSectionsOf trailingSpaceCloseFenceInput = ([], some 3) := by
+    rawSectionsOf trailingSpaceCloseFenceInput = ([], .invalid) := by
   unfold rawSectionsOf trailingSpaceCloseFenceInput
   rw [splitLines_cons_nl "```yaml" "``` " (by decide)]
   decide

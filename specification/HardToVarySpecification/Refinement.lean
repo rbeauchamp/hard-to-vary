@@ -319,6 +319,12 @@ theorem list_getLast?_eq_reverse_head? {α : Type} (xs : List α) :
         cases this
       | cons d ds => rw [← List.reverse_cons, hrev]; rfl
 
+theorem header_isControlChar_eq_false_iff (c : Char) :
+    HardToVary.Header.isControlChar c = false ↔ 32 ≤ c.toNat ∧ c.toNat ≠ 127 := by
+  unfold HardToVary.Header.isControlChar
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, beq_eq_false_iff_ne]
+  constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨by omega, h2⟩
+
 theorem header_isValidToolingString_iff (s : String) :
     HardToVary.Header.isValidToolingString s = true ↔ Records.ValidToolingString s := by
   unfold HardToVary.Header.isValidToolingString Records.ValidToolingString
@@ -344,16 +350,13 @@ theorem header_isValidToolingString_iff (s : String) :
       dsimp only
       rw [hrev]
       simp only [hsNe, ne_eq, not_false_eq_true, true_and, List.head?_cons, Option.map_some,
-        Option.some.injEq, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, Bool.not_eq_true']
+        Option.some.injEq, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true']
       constructor
       · rintro ⟨⟨hall, hfirst⟩, hlast⟩
-        refine ⟨fun c hc => ?_, by rw [hfirst]; decide, by rw [hlast]; decide⟩
-        have hc' := hall c hc
-        exact ⟨hc'.1.1, hc'.1.2, hc'.2⟩
+        refine ⟨fun c hc => (header_isControlChar_eq_false_iff c).mp (hall c hc),
+          by rw [hfirst]; decide, by rw [hlast]; decide⟩
       · rintro ⟨hall, hfirst, hlast⟩
-        refine ⟨⟨fun c hc => ?_, ?_⟩, ?_⟩
-        · have hc' := hall c hc
-          exact ⟨⟨hc'.1, hc'.2.1⟩, hc'.2.2⟩
+        refine ⟨⟨fun c hc => (header_isControlChar_eq_false_iff c).mpr (hall c hc), ?_⟩, ?_⟩
         · cases hf : first.isWhitespace with
           | false => rfl
           | true => exact absurd hf hfirst
@@ -772,7 +775,31 @@ theorem sections_joinLines_eq (xs : List String) :
 theorem sections_hasNonWhitespace_iff (s : String) :
     HardToVary.Sections.hasNonWhitespace s = true ↔ Records.HasNonWhitespace s := by
   unfold HardToVary.Sections.hasNonWhitespace Records.HasNonWhitespace
-  simp [List.any_eq_true]
+  simp [List.any_eq_true, header_isControlChar_eq_false_iff]
+
+def mapFenceState : HardToVary.Sections.FenceState → Records.FenceState
+  | .outside => .outside
+  | .inside k => .inside k
+  | .invalid => .invalid
+
+theorem sections_leadingSpaces_eq (cs : List Char) :
+    HardToVary.Sections.leadingSpaces cs = Records.leadingSpaces cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases hc : c = ' '
+    · subst hc; simp [HardToVary.Sections.leadingSpaces, Records.leadingSpaces, ih]
+    · have h1 : HardToVary.Sections.leadingSpaces (c :: rest) = 0 := by
+        unfold HardToVary.Sections.leadingSpaces
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      have h2 : Records.leadingSpaces (c :: rest) = 0 := by
+        unfold Records.leadingSpaces
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      rw [h1, h2]
 
 theorem sections_leadingBackticks_eq (cs : List Char) :
     HardToVary.Sections.leadingBackticks cs = Records.leadingBackticks cs := by
@@ -793,6 +820,25 @@ theorem sections_leadingBackticks_eq (cs : List Char) :
         · rfl
       rw [h1, h2]
 
+theorem sections_leadingTildes_eq (cs : List Char) :
+    HardToVary.Sections.leadingTildes cs = Records.leadingTildes cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases hc : c = '~'
+    · subst hc; simp [HardToVary.Sections.leadingTildes, Records.leadingTildes, ih]
+    · have h1 : HardToVary.Sections.leadingTildes (c :: rest) = 0 := by
+        unfold HardToVary.Sections.leadingTildes
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      have h2 : Records.leadingTildes (c :: rest) = 0 := by
+        unfold Records.leadingTildes
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      rw [h1, h2]
+
 theorem sections_fenceOpen_eq (line : String) :
     HardToVary.Sections.fenceOpen? line = Records.fenceOpen? line := by
   unfold HardToVary.Sections.fenceOpen? Records.fenceOpen?
@@ -802,28 +848,57 @@ theorem sections_fenceOpen_eq (line : String) :
   · simp [h]
   · simp [h]
 
+theorem sections_isDisallowedOutsideFence_eq (line : String) :
+    HardToVary.Sections.isDisallowedOutsideFence line = Records.isDisallowedOutsideFence line := by
+  unfold HardToVary.Sections.isDisallowedOutsideFence Records.isDisallowedOutsideFence
+  simp only [sections_leadingSpaces_eq, sections_leadingTildes_eq, sections_leadingBackticks_eq]
+
 theorem sections_isFenceClose_eq (k : Nat) (line : String) :
     HardToVary.Sections.isFenceClose k line = Records.isFenceClose k line := by
   unfold HardToVary.Sections.isFenceClose Records.isFenceClose
   rw [sections_leadingBackticks_eq]
 
-theorem sections_stepFence_eq (fence? : Option Nat) (line : String) :
-    HardToVary.Sections.stepFence fence? line = Records.stepFence fence? line := by
-  cases fence? with
-  | none => exact sections_fenceOpen_eq line
-  | some k => simp [HardToVary.Sections.stepFence, Records.stepFence, sections_isFenceClose_eq]
+theorem sections_isInvalidFenceClose_eq (k : Nat) (line : String) :
+    HardToVary.Sections.isInvalidFenceClose k line = Records.isInvalidFenceClose k line := by
+  unfold HardToVary.Sections.isInvalidFenceClose Records.isInvalidFenceClose
+  simp only [sections_leadingSpaces_eq, sections_leadingBackticks_eq]
 
-theorem sections_annotateFences_eq (fence? : Option Nat) (lines : List String) :
-    HardToVary.Sections.annotateFences fence? lines = Records.annotateFences fence? lines := by
-  induction lines generalizing fence? with
+theorem sections_stepFence_eq (st : HardToVary.Sections.FenceState) (line : String) :
+    mapFenceState (HardToVary.Sections.stepFence st line) =
+      Records.stepFence (mapFenceState st) line := by
+  cases st with
+  | outside =>
+    simp only [HardToVary.Sections.stepFence, Records.stepFence, mapFenceState,
+      sections_isDisallowedOutsideFence_eq, sections_fenceOpen_eq]
+    cases Records.isDisallowedOutsideFence line with
+    | true => rfl
+    | false =>
+      cases Records.fenceOpen? line <;> rfl
+  | inside k =>
+    simp only [HardToVary.Sections.stepFence, Records.stepFence, mapFenceState,
+      sections_isFenceClose_eq, sections_isInvalidFenceClose_eq]
+    cases Records.isFenceClose k line <;> cases Records.isInvalidFenceClose k line <;> rfl
+  | invalid => rfl
+
+theorem sections_annotateFences_eq (st : HardToVary.Sections.FenceState) (lines : List String) :
+    ((HardToVary.Sections.annotateFences st lines).1.map (fun p => (mapFenceState p.1, p.2)),
+      mapFenceState (HardToVary.Sections.annotateFences st lines).2) =
+      Records.annotateFences (mapFenceState st) lines := by
+  induction lines generalizing st with
   | nil => rfl
   | cons line rest ih =>
-    simp [HardToVary.Sections.annotateFences, Records.annotateFences,
-      sections_stepFence_eq, ih]
+    simp only [HardToVary.Sections.annotateFences, Records.annotateFences, List.map_cons,
+      ← sections_stepFence_eq]
+    have hih := ih (HardToVary.Sections.stepFence st line)
+    have h1 := congrArg Prod.fst hih
+    have h2 := congrArg Prod.snd hih
+    simp only at h1 h2
+    rw [h1, h2]
 
 theorem sections_headingTitle_eq (line : String) :
     HardToVary.Sections.headingTitle? line = Records.headingTitle? line := by
   unfold HardToVary.Sections.headingTitle? Records.headingTitle?
+  simp only [sections_leadingSpaces_eq]
   rfl
 
 theorem sections_parseSectionKind_eq (title : String) :
@@ -832,22 +907,31 @@ theorem sections_parseSectionKind_eq (title : String) :
   split <;> simp_all
 
 theorem sections_groupRawSectionsAux_eq (cur : Option (String × List String))
-    (ann : List (Option Nat × String)) :
-    HardToVary.Sections.groupRawSectionsAux cur ann = Records.groupRawSectionsAux cur ann := by
+    (ann : List (HardToVary.Sections.FenceState × String)) :
+    HardToVary.Sections.groupRawSectionsAux cur ann =
+      Records.groupRawSectionsAux cur (ann.map fun p => (mapFenceState p.1, p.2)) := by
   induction ann generalizing cur with
   | nil => rfl
   | cons pair rest ih =>
-    rcases pair with ⟨f?, line⟩
-    cases f? with
-    | none =>
-      simp only [HardToVary.Sections.groupRawSectionsAux, Records.groupRawSectionsAux,
-        sections_headingTitle_eq]
+    rcases pair with ⟨st, line⟩
+    cases st with
+    | outside =>
+      change (match HardToVary.Sections.headingTitle? line with
+        | some title =>
+            (match cur with | none => [] | some (prevTitle, revBody) => [(prevTitle, revBody.reverse)]) ++
+              HardToVary.Sections.groupRawSectionsAux (some (title, [])) rest
+        | none => HardToVary.Sections.groupRawSectionsAux (cur.map fun (t, rb) => (t, line :: rb)) rest) =
+        (match Records.headingTitle? line with
+        | some title =>
+            (match cur with | none => [] | some (prevTitle, revBody) => [(prevTitle, revBody.reverse)]) ++
+              Records.groupRawSectionsAux (some (title, [])) (rest.map fun (p : HardToVary.Sections.FenceState × String) => (mapFenceState p.1, p.2))
+        | none => Records.groupRawSectionsAux (cur.map fun (t, rb) => (t, line :: rb)) (rest.map fun (p : HardToVary.Sections.FenceState × String) => (mapFenceState p.1, p.2)))
+      rw [sections_headingTitle_eq]
       cases Records.headingTitle? line with
       | none => exact ih _
-      | some title => cases cur <;> simp [ih]
-    | some k =>
-      simp only [HardToVary.Sections.groupRawSectionsAux, Records.groupRawSectionsAux]
-      exact ih _
+      | some title => dsimp only; rw [ih]
+    | inside k => exact ih _
+    | invalid => exact ih _
 
 theorem sections_decodeRawSections_ok (raw : List (String × List String)) (secs : List Section)
     (h : HardToVary.Sections.decodeRawSections raw = .ok secs) :
@@ -974,21 +1058,30 @@ theorem parseSections_meets : parseSectionsRecord.Meets HardToVary.Sections.pars
   rcases hp with rfl | rfl
   · intro input secs hok
     unfold HardToVary.Sections.parseSections at hok
-    rw [header_splitLines_eq, sections_annotateFences_eq] at hok
+    rw [header_splitLines_eq] at hok
+    have hannMap := sections_annotateFences_eq .outside (Records.splitLines input)
+    change ((HardToVary.Sections.annotateFences .outside (Records.splitLines input)).1.map
+        (fun p => (mapFenceState p.1, p.2)),
+      mapFenceState (HardToVary.Sections.annotateFences .outside (Records.splitLines input)).2) =
+      Records.annotateFences .outside (Records.splitLines input) at hannMap
     have hrawEq : Records.rawSectionsOf input =
-        (Records.groupRawSectionsAux none (Records.annotateFences none (Records.splitLines input)).1,
-          (Records.annotateFences none (Records.splitLines input)).2) := rfl
-    cases hann : Records.annotateFences none (Records.splitLines input) with
+        (Records.groupRawSectionsAux none (Records.annotateFences .outside (Records.splitLines input)).1,
+          (Records.annotateFences .outside (Records.splitLines input)).2) := rfl
+    cases hann : HardToVary.Sections.annotateFences .outside (Records.splitLines input) with
     | mk annotated finalFence =>
-      rw [hann] at hok hrawEq
-      dsimp only at hok hrawEq
+      rw [hann] at hok hannMap
+      dsimp only at hok hannMap
+      rw [← hannMap] at hrawEq
+      dsimp only at hrawEq
       cases hff : finalFence with
-      | some _ => simp [hff] at hok
-      | none =>
+      | inside _ => simp [hff] at hok
+      | invalid => simp [hff] at hok
+      | outside =>
         rw [hff] at hok hrawEq
-        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
           sections_groupRawSectionsAux_eq] at hok
-        cases hdec : HardToVary.Sections.decodeRawSections (Records.groupRawSectionsAux none annotated) with
+        cases hdec : HardToVary.Sections.decodeRawSections
+            (Records.groupRawSectionsAux none (annotated.map fun p => (mapFenceState p.1, p.2))) with
         | error _ => simp [hdec] at hok
         | ok decoded =>
           simp only [hdec] at hok
@@ -1011,25 +1104,40 @@ theorem parseSections_meets : parseSectionsRecord.Meets HardToVary.Sections.pars
                 sections_checkNonEmptyBodies_ok _ hemp⟩
   · intro input err herr
     unfold HardToVary.Sections.parseSections at herr
-    rw [header_splitLines_eq, sections_annotateFences_eq] at herr
+    rw [header_splitLines_eq] at herr
+    have hannMap := sections_annotateFences_eq .outside (Records.splitLines input)
+    change ((HardToVary.Sections.annotateFences .outside (Records.splitLines input)).1.map
+        (fun p => (mapFenceState p.1, p.2)),
+      mapFenceState (HardToVary.Sections.annotateFences .outside (Records.splitLines input)).2) =
+      Records.annotateFences .outside (Records.splitLines input) at hannMap
     have hrawEq : Records.rawSectionsOf input =
-        (Records.groupRawSectionsAux none (Records.annotateFences none (Records.splitLines input)).1,
-          (Records.annotateFences none (Records.splitLines input)).2) := rfl
-    cases hann : Records.annotateFences none (Records.splitLines input) with
+        (Records.groupRawSectionsAux none (Records.annotateFences .outside (Records.splitLines input)).1,
+          (Records.annotateFences .outside (Records.splitLines input)).2) := rfl
+    cases hann : HardToVary.Sections.annotateFences .outside (Records.splitLines input) with
     | mk annotated finalFence =>
-      rw [hann] at herr hrawEq
-      dsimp only at herr hrawEq
+      rw [hann] at herr hannMap
+      dsimp only at herr hannMap
+      rw [← hannMap] at hrawEq
+      dsimp only at hrawEq
       cases hff : finalFence with
-      | some k =>
+      | inside k =>
         rw [hff] at herr hrawEq
-        simp only [Option.isSome_some, ↓reduceIte, Except.error.injEq] at herr
+        simp only [bne_iff_ne, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceIte,
+          Except.error.injEq] at herr
         subst herr
-        exact .unclosedCodeFence (by rw [hrawEq]; simp)
-      | none =>
+        exact .unclosedCodeFence (by rw [hrawEq]; simp [mapFenceState])
+      | invalid =>
         rw [hff] at herr hrawEq
-        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+        simp only [bne_iff_ne, ne_eq, reduceCtorEq, not_false_eq_true, ↓reduceIte,
+          Except.error.injEq] at herr
+        subst herr
+        exact .unclosedCodeFence (by rw [hrawEq]; simp [mapFenceState])
+      | outside =>
+        rw [hff] at herr hrawEq
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
           sections_groupRawSectionsAux_eq] at herr
-        cases hdec : HardToVary.Sections.decodeRawSections (Records.groupRawSectionsAux none annotated) with
+        cases hdec : HardToVary.Sections.decodeRawSections
+            (Records.groupRawSectionsAux none (annotated.map fun p => (mapFenceState p.1, p.2))) with
         | error e =>
           simp only [hdec, Except.error.injEq] at herr
           subst herr
