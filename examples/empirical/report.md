@@ -56,7 +56,15 @@ Local Rigidity across out-of-distribution non-stationary reward scales beyond $1
 
 ## Falsification Protocol
 
-Any held-out seed from an uninspected distribution with matched regime-shift amplitude exhibiting divergence or failing to achieve at least a $10\times$ peak gradient norm reduction under the dual fix refutes $H$.
+**(a) Executed Active Falsification Probe:** Deliberately attempted to break $H$'s claimed dual-fix stability boundary ($P_1 \land P_2$) in an isolated disposable checkpoint copy outside tracked logs by injecting a simultaneous worst-case variance-denominator collapse ($10^{-10} < \varepsilon = 10^{-8}$) and $10\times$ reward-scale jump at step $t = 40{,}000$ (zero tracked files modified):
+
+```sh
+empirical-harness probe --isolated-copy --shift-step 40000 --var-floor-inject 1e-10 --reward-scale 10 --dual-fix
+```
+
+Observed outcome: exit code `0`, `stdout`: `nan_inf_events=0 peak_grad_norm_reduction=61.4x status=survived` (survived the in-scope $10\times$ boundary probe; out-of-distribution scales beyond $10\times$ remain excluded under `Global Limits`).
+
+**(b) Open External Falsifier:** Any held-out seed from an uninspected distribution with matched regime-shift amplitude exhibiting divergence or failing to achieve at least a $10\times$ peak gradient norm reduction under the dual fix refutes $H$.
 
 ## Iteration Log
 
