@@ -356,6 +356,12 @@ def resolveProjectName (override? : Option String) : IO String := do
   | some name => return sanitizeProjectName name
   | none => currentProjectName
 
+def formatStderrDiagnostic (msg : String) : String :=
+  sanitizeTerminalText ("hard-to-vary: " ++ msg)
+
+def eprintlnDiagnostic (msg : String) : IO Unit :=
+  IO.eprintln (formatStderrDiagnostic msg)
+
 def recordOutcome (noRecord : Bool) (historyPath? : Option String) (project? : Option String)
     (content : String) (outcome : Except AuditError Report) : IO Unit := do
   if noRecord then
@@ -374,12 +380,12 @@ def recordOutcome (noRecord : Bool) (historyPath? : Option String) (project? : O
             entryFromError tsUnix project hdr? err
       match ← appendHistoryEntry path entry with
       | .ok () => pure ()
-      | .error warn => IO.eprintln s!"hard-to-vary: warning: {warn}"
+      | .error warn => eprintlnDiagnostic ("warning: " ++ warn)
 
 def run (args : List String) : IO UInt32 := do
   match parseArgs args with
   | .error msg =>
-      IO.eprintln s!"hard-to-vary: {msg}"
+      eprintlnDiagnostic msg
       IO.eprintln usageText
       return 1
   | .ok .version =>
@@ -414,7 +420,7 @@ def run (args : List String) : IO UInt32 := do
               if asJson then
                 IO.println ("{\"ok\":false,\"stage\":\"history\",\"error\":" ++ quoteJson msg ++ "}")
               else
-                IO.eprintln s!"hard-to-vary: {msg}"
+                eprintlnDiagnostic msg
               return 1
   | .ok (.audit path asJson noRecord historyPath? project?) =>
       match ← readInput path with
@@ -422,7 +428,7 @@ def run (args : List String) : IO UInt32 := do
           if asJson then
             IO.println ("{\"ok\":false,\"stage\":\"io\",\"error\":" ++ quoteJson msg ++ "}")
           else
-            IO.eprintln s!"hard-to-vary: {msg}"
+            eprintlnDiagnostic msg
           return 1
       | .ok content =>
           let outcome := auditReport content
@@ -438,7 +444,7 @@ def run (args : List String) : IO UInt32 := do
               if asJson then
                 IO.println (formatErrorJson err)
               else
-                IO.eprintln s!"hard-to-vary: {formatAuditError err}"
+                eprintlnDiagnostic (formatAuditError err)
               return 1
 
 abbrev NoLineBreak (s : String) : Prop :=
@@ -1326,5 +1332,30 @@ theorem parseStatsArgs_history_invalid_value (v : String) (rest : List String) (
     parseStatsArgs ("--history" :: v :: rest) none asJson =
       .error s!"missing or invalid path after '--history': '{v}'" := by
   simp [parseStatsArgs, hv]
+
+theorem formatStderrDiagnostic_printable (msg : String) :
+    ∀ c ∈ (formatStderrDiagnostic msg).toList, isPrintableAscii c = true :=
+  sanitizeTerminalText_printable ("hard-to-vary: " ++ msg)
+
+theorem formatStderrDiagnostic_noLineBreak (msg : String) :
+    NoLineBreak (formatStderrDiagnostic msg) := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    have hp := formatStderrDiagnostic_printable msg '\n' h
+    exact absurd hp (by decide)
+  · intro h
+    have hp := formatStderrDiagnostic_printable msg '\r' h
+    exact absurd hp (by decide)
+
+theorem formatStderrDiagnostic_of_printable {msg : String}
+    (h : ∀ c ∈ msg.toList, isPrintableAscii c = true) :
+    formatStderrDiagnostic msg = "hard-to-vary: " ++ msg := by
+  apply sanitizeTerminalText_of_printable
+  intro c hc
+  rw [String.toList_append, List.mem_append] at hc
+  rcases hc with hpre | hmsg
+  · have hp : ∀ x ∈ "hard-to-vary: ".toList, isPrintableAscii x = true := by decide
+    exact hp c hpre
+  · exact h c hmsg
 
 end HardToVary.CLI
