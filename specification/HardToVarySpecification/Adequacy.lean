@@ -64,6 +64,16 @@ theorem healthy_isSingleLineTooling_iff (s : String) :
 theorem healthy_isNoneTooling_iff (s : String) :
     Healthy.isNoneTooling s ↔ Records.IsNoneTooling s := Iff.rfl
 
+theorem healthy_leadingSpaces_eq (cs : List Char) :
+    Healthy.leadingSpacesChars cs = Records.leadingSpaces cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases h : c = ' '
+    · subst h
+      simp [Healthy.leadingSpacesChars, Records.leadingSpaces, ih]
+    · simp [Healthy.leadingSpacesChars, Records.leadingSpaces, h]
+
 theorem healthy_leadingBackticks_eq (cs : List Char) :
     Healthy.leadingBackticksChars cs = Records.leadingBackticks cs := by
   induction cs with
@@ -74,9 +84,27 @@ theorem healthy_leadingBackticks_eq (cs : List Char) :
       simp [Healthy.leadingBackticksChars, Records.leadingBackticks, ih]
     · simp [Healthy.leadingBackticksChars, Records.leadingBackticks, h]
 
+theorem healthy_leadingTildes_eq (cs : List Char) :
+    Healthy.leadingTildesChars cs = Records.leadingTildes cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases h : c = '~'
+    · subst h
+      simp [Healthy.leadingTildesChars, Records.leadingTildes, ih]
+    · simp [Healthy.leadingTildesChars, Records.leadingTildes, h]
+
 theorem healthy_fenceOpen_eq (line : String) :
     Healthy.fenceOpenCount? line = Records.fenceOpen? line := by
   simp [Healthy.fenceOpenCount?, Records.fenceOpen?, healthy_leadingBackticks_eq]
+
+theorem healthy_isDisallowedOutsideFence_iff (line : String) :
+    Healthy.isDisallowedOutsideFenceLine line ↔ Records.isDisallowedOutsideFence line = true := by
+  unfold Healthy.isDisallowedOutsideFenceLine Records.isDisallowedOutsideFence
+  simp only [healthy_leadingSpaces_eq, healthy_leadingTildes_eq, healthy_leadingBackticks_eq]
+  by_cases hs : Records.leadingSpaces line.toList ≤ 3
+  · simp [hs, Bool.or_eq_true, Bool.and_eq_true, and_assoc]
+  · simp [hs]
 
 theorem healthy_isFenceClose_iff (k : Nat) (line : String) :
     Healthy.isFenceCloseLine k line ↔ Records.isFenceClose k line = true := by
@@ -85,53 +113,130 @@ theorem healthy_isFenceClose_iff (k : Nat) (line : String) :
 
 theorem healthy_isInvalidFenceClose_iff (k : Nat) (line : String) :
     Healthy.isInvalidFenceCloseLine k line ↔ Records.isInvalidFenceClose k line = true := by
-  simp [Healthy.isInvalidFenceCloseLine, Records.isInvalidFenceClose, healthy_leadingBackticks_eq]
+  unfold Healthy.isInvalidFenceCloseLine Records.isInvalidFenceClose
+  simp only [healthy_leadingSpaces_eq, healthy_leadingBackticks_eq, Bool.and_eq_true,
+    Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.isEmpty_eq_false_iff, and_assoc]
 
-theorem headingTitle_eq_some_iff (line title : String) :
-    Records.headingTitle? line = some title ↔ line = "## " ++ title := by
-  constructor
-  · intro h
-    unfold Records.headingTitle? at h
-    cases hl : line.toList with
-    | nil => simp [hl] at h
+theorem headingTitle_of_canonical (title : String) :
+    Records.headingTitle? ("## " ++ title) = some title := by
+  unfold Records.headingTitle?
+  simp [String.toList_append, Records.leadingSpaces, String.ofList_toList]
+
+theorem leadingSpaces_pos_head {cs : List Char} (h : 1 ≤ Records.leadingSpaces cs) :
+    ∃ rest, cs = ' ' :: rest := by
+  cases cs with
+  | nil => simp [Records.leadingSpaces] at h
+  | cons c rest =>
+    by_cases hc : c = ' '
+    · subst hc; exact ⟨rest, rfl⟩
+    · simp [Records.leadingSpaces, hc] at h
+
+theorem leadingBackticks_pos_head {cs : List Char} (h : 1 ≤ Records.leadingBackticks cs) :
+    ∃ rest, cs = '`' :: rest := by
+  cases cs with
+  | nil => simp [Records.leadingBackticks] at h
+  | cons c rest =>
+    by_cases hc : c = '`'
+    · subst hc; exact ⟨rest, rfl⟩
+    · simp [Records.leadingBackticks, hc] at h
+
+theorem knownSectionTitle_not_space_or_hash {title : String} (hk : Healthy.knownSectionTitle title) :
+    (∀ r, title.toList ≠ ' ' :: r) ∧ (∀ r, title.toList ≠ '#' :: r) := by
+  unfold Healthy.knownSectionTitle at hk
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
+  rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact ⟨fun r h => by simp at h, fun r h => by simp at h⟩
+
+theorem headingTitle_eq_some_of_known {line title : String}
+    (h : Records.headingTitle? line = some title) (hk : Healthy.knownSectionTitle title) :
+    line = "## " ++ title := by
+  have ⟨hnoSp, hnoHash⟩ := knownSectionTitle_not_space_or_hash hk
+  unfold Records.headingTitle? at h
+  by_cases hs : Records.leadingSpaces line.toList ≤ 3
+  · simp only [hs, ↓reduceIte] at h
+    cases hdrop : line.toList.drop (Records.leadingSpaces line.toList) with
+    | nil => simp [hdrop] at h
     | cons c1 r1 =>
       cases r1 with
-      | nil => simp [hl] at h
+      | nil => simp [hdrop] at h
       | cons c2 r2 =>
-        cases r2 with
-        | nil => simp [hl] at h
-        | cons c3 r3 =>
-          by_cases h1 : c1 = '#'
-          · subst h1
-            by_cases h2 : c2 = '#'
-            · subst h2
+        by_cases h1 : c1 = '#'
+        · subst h1
+          by_cases h2 : c2 = '#'
+          · subst h2
+            cases r2 with
+            | nil =>
+              simp [hdrop] at h
+              subst h
+              cases hsz : Records.leadingSpaces line.toList with
+              | zero =>
+                rw [hsz, List.drop_zero] at hdrop
+                exact absurd hdrop (hnoHash ['#'])
+              | succ m =>
+                obtain ⟨rest, hcs⟩ := leadingSpaces_pos_head (cs := line.toList) (by omega)
+                exact absurd hcs (hnoSp rest)
+            | cons c3 r3 =>
               by_cases h3 : c3 = ' '
               · subst h3
-                simp [hl] at h
-                subst h
-                have hstr : String.ofList line.toList = line := String.ofList_toList
-                have hcat : ("## " ++ String.ofList r3).toList = '#' :: '#' :: ' ' :: r3 := by
-                  simp [String.toList_append]
-                rw [← String.ofList_toList (s := "## " ++ String.ofList r3), hcat, ← hl, hstr]
-              · simp [hl, h3] at h
-            · simp [hl, h2] at h
-          · simp [hl, h1] at h
-  · intro h
-    subst h
-    unfold Records.headingTitle?
-    simp [String.toList_append, String.ofList_toList]
+                simp only [hdrop] at h
+                cases hsz : Records.leadingSpaces line.toList with
+                | zero =>
+                  simp only [hsz, beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
+                  subst h
+                  rw [hsz, List.drop_zero] at hdrop
+                  have hstr : String.ofList line.toList = line := String.ofList_toList
+                  have hcat : ("## " ++ String.ofList r3).toList = '#' :: '#' :: ' ' :: r3 := by
+                    simp [String.toList_append]
+                  rw [← String.ofList_toList (s := "## " ++ String.ofList r3), hcat, ← hdrop, hstr]
+                | succ m =>
+                  simp only [hsz, Nat.succ_ne_zero, beq_iff_eq, ↓reduceIte, Option.some.injEq] at h
+                  subst h
+                  obtain ⟨rest, hcs⟩ := leadingSpaces_pos_head (cs := line.toList) (by omega)
+                  exact absurd hcs (hnoSp rest)
+              · by_cases h3t : c3 = '\t'
+                · subst h3t
+                  simp only [hdrop, Option.some.injEq] at h
+                  subst h
+                  cases hsz : Records.leadingSpaces line.toList with
+                  | zero =>
+                    rw [hsz, List.drop_zero] at hdrop
+                    exact absurd hdrop (hnoHash ('#' :: '\t' :: r3))
+                  | succ m =>
+                    obtain ⟨rest, hcs⟩ := leadingSpaces_pos_head (cs := line.toList) (by omega)
+                    exact absurd hcs (hnoSp rest)
+                · simp [hdrop, h3, h3t] at h
+          · simp [hdrop, h2] at h
+        · simp [hdrop, h1] at h
+  · simp [hs] at h
 
 theorem healthy_isHeadingLine_iff (line : String) :
     Healthy.isHeadingLine line ↔ (Records.headingTitle? line).isSome = true := by
-  constructor
-  · rintro ⟨rest, hl⟩
-    simp [Records.headingTitle?, hl]
-  · intro h
-    cases ht : Records.headingTitle? line with
-    | none => simp [ht] at h
-    | some title =>
-      have hline := (headingTitle_eq_some_iff line title).mp ht
-      exact ⟨title.toList, by simp [hline, String.toList_append]⟩
+  unfold Healthy.isHeadingLine Records.headingTitle?
+  simp only [healthy_leadingSpaces_eq]
+  by_cases hs : Records.leadingSpaces line.toList ≤ 3
+  · simp only [hs, true_and, ↓reduceIte]
+    cases hdrop : line.toList.drop (Records.leadingSpaces line.toList) with
+    | nil => simp
+    | cons c1 r1 =>
+      cases r1 with
+      | nil => simp
+      | cons c2 r2 =>
+        by_cases h1 : c1 = '#'
+        · subst h1
+          by_cases h2 : c2 = '#'
+          · subst h2
+            cases r2 with
+            | nil => simp
+            | cons c3 r3 =>
+              by_cases h3 : c3 = ' '
+              · subst h3
+                cases Records.leadingSpaces line.toList <;> simp
+              · by_cases h3t : c3 = '\t'
+                · subst h3t; simp
+                · simp [h3, h3t]
+          · simp [h2]
+        · simp [h1]
+  · simp [hs]
 
 theorem healthy_knownSectionTitle_iff (title : String) :
     Healthy.knownSectionTitle title ↔ (Records.parseSectionKind? title).isSome = true := by
@@ -1594,11 +1699,46 @@ theorem exists_fence_close_of_final_outside (k : Nat) (xs : List String)
         · exact ⟨hclF, hinvF⟩
         · exact hno l' hm'
 
+theorem heading_drop_starts_hash {line title : String} (h : headingTitle? line = some title) :
+    ∃ rest, line.toList.drop (leadingSpaces line.toList) = '#' :: rest := by
+  have hh : Healthy.isHeadingLine line := (healthy_isHeadingLine_iff line).mpr (by simp [h])
+  unfold Healthy.isHeadingLine at hh
+  simp only [healthy_leadingSpaces_eq] at hh
+  rcases hh.2 with ⟨r, hr⟩ | ⟨r, hr⟩ | hr
+  · exact ⟨'#' :: ' ' :: r, hr⟩
+  · exact ⟨'#' :: '\t' :: r, hr⟩
+  · exact ⟨['#'], hr⟩
+
 theorem fenceOpen_none_of_heading {line title : String} (h : headingTitle? line = some title) :
     fenceOpen? line = none := by
-  have hline := (headingTitle_eq_some_iff line title).mp h
-  subst hline
-  simp [fenceOpen?, String.toList_append, leadingBackticks]
+  obtain ⟨rest, hdrop⟩ := heading_drop_starts_hash h
+  unfold fenceOpen?
+  cases hsz : leadingSpaces line.toList with
+  | zero =>
+    rw [hsz, List.drop_zero] at hdrop
+    simp [hdrop, leadingBackticks]
+  | succ m =>
+    obtain ⟨r, hcs⟩ := leadingSpaces_pos_head (cs := line.toList) (by omega)
+    simp [hcs, leadingBackticks]
+
+theorem disallowedOutsideFence_false_of_heading {line title : String}
+    (h : headingTitle? line = some title) :
+    isDisallowedOutsideFence line = false := by
+  obtain ⟨rest, hdrop⟩ := heading_drop_starts_hash h
+  unfold isDisallowedOutsideFence
+  by_cases hs : leadingSpaces line.toList ≤ 3
+  · simp [hs, hdrop, leadingTildes, leadingBackticks]
+  · simp [hs]
+
+theorem disallowedOutsideFence_false_of_fenceOpen {line : String} {k : Nat}
+    (h : fenceOpen? line = some k) :
+    isDisallowedOutsideFence line = false := by
+  unfold fenceOpen? at h
+  by_cases hc : leadingBackticks line.toList ≥ 3 ∧ '`' ∉ line.toList.drop (leadingBackticks line.toList)
+  · obtain ⟨rest, hcs⟩ := leadingBackticks_pos_head (cs := line.toList) (by omega)
+    unfold isDisallowedOutsideFence
+    simp [hcs, leadingSpaces, leadingTildes]
+  · simp [hc] at h
 
 theorem balancedBody_to_annotate {xs : List String} (hb : Healthy.BalancedBody xs) :
     (annotateFences .outside xs).2 = .outside ∧
@@ -1606,8 +1746,10 @@ theorem balancedBody_to_annotate {xs : List String} (hb : Healthy.BalancedBody x
   induction hb with
   | nil =>
     simp [annotateFences]
-  | @plain line rest hopen hnohead _ ih =>
+  | @plain line rest hopen hnotDis hnohead _ ih =>
     have hopen' : fenceOpen? line = none := by simpa [healthy_fenceOpen_eq] using hopen
+    have hdis' : isDisallowedOutsideFence line = false :=
+      Bool.eq_false_iff.mpr fun ht => hnotDis ((healthy_isDisallowedOutsideFence_iff line).mpr ht)
     have hnohead' : headingTitle? line = none := by
       cases hh : headingTitle? line with
       | none => rfl
@@ -1615,14 +1757,17 @@ theorem balancedBody_to_annotate {xs : List String} (hb : Healthy.BalancedBody x
         exfalso
         exact hnohead ((healthy_isHeadingLine_iff line).mpr (by simp [hh]))
     refine ⟨?_, ?_⟩
-    · simpa [annotateFences, stepFence, hopen'] using ih.1
+    · simpa [annotateFences, stepFence, hdis', hopen'] using ih.1
     · intro p hp hp0
-      simp only [annotateFences, stepFence, hopen', List.mem_cons] at hp
+      simp only [annotateFences, stepFence, hdis', hopen', Bool.false_eq_true, ↓reduceIte,
+        List.mem_cons] at hp
       rcases hp with rfl | hp'
       · exact hnohead'
       · exact ih.2 p hp' hp0
   | @fenced openLine inner closeLine rest k hopen hinner hclose _ ih =>
     have hopen' : fenceOpen? openLine = some k := by simpa [healthy_fenceOpen_eq] using hopen
+    have hdis' : isDisallowedOutsideFence openLine = false :=
+      disallowedOutsideFence_false_of_fenceOpen hopen'
     have hinner' : ∀ l ∈ inner, isFenceClose k l = false ∧ isInvalidFenceClose k l = false := fun l hm =>
       ⟨Bool.eq_false_iff.mpr fun ht => (hinner l hm).1 ((healthy_isFenceClose_iff k l).mpr ht),
        Bool.eq_false_iff.mpr fun ht => (hinner l hm).2 ((healthy_isInvalidFenceClose_iff k l).mpr ht)⟩
@@ -1634,7 +1779,7 @@ theorem balancedBody_to_annotate {xs : List String} (hb : Healthy.BalancedBody x
         ((.outside, openLine) :: inner.map (fun l => (.inside k, l)) ++
           (.inside k, closeLine) :: (annotateFences .outside rest).1,
           (annotateFences .outside rest).2) := by
-      simp [annotateFences, stepFence, hopen', happ, hclose']
+      simp [annotateFences, stepFence, hdis', hopen', happ, hclose']
     rw [hstep]
     refine ⟨ih.1, fun p hp hp0 => ?_⟩
     simp only [List.cons_append, List.mem_cons, List.mem_append, List.mem_map] at hp
@@ -1652,8 +1797,9 @@ theorem balancedBody_to_annotate {xs : List String} (hb : Healthy.BalancedBody x
 theorem split_first_top_heading_aux :
     ∀ (n : Nat) (xs : List String), xs.length ≤ n → (annotateFences .outside xs).2 = .outside →
       Healthy.BalancedBody xs ∨
-        ∃ preamble title rest,
-          xs = preamble ++ ("## " ++ title) :: rest ∧
+        ∃ preamble line title rest,
+          xs = preamble ++ line :: rest ∧
+          headingTitle? line = some title ∧
           Healthy.BalancedBody preamble ∧
           (annotateFences .outside rest).2 = .outside := by
   intro n
@@ -1668,54 +1814,62 @@ theorem split_first_top_heading_aux :
     cases xs with
     | nil => exact .inl .nil
     | cons line rest =>
-      cases hopen : fenceOpen? line with
-      | none =>
-        have hfinRest : (annotateFences .outside rest).2 = .outside := by
-          simpa [annotateFences, stepFence, hopen] using hfin
-        cases hh : headingTitle? line with
-        | some title =>
-          have hline := (headingTitle_eq_some_iff line title).mp hh
-          exact .inr ⟨[], title, rest, by simp [hline], .nil, hfinRest⟩
+      by_cases hdis : isDisallowedOutsideFence line = true
+      · exfalso
+        have hstep : (annotateFences .outside (line :: rest)).2 = (annotateFences .invalid rest).2 := by
+          simp [annotateFences, stepFence, hdis]
+        rw [hstep, annotateFences_invalid] at hfin
+        cases hfin
+      · have hdisF : isDisallowedOutsideFence line = false := Bool.eq_false_iff.mpr hdis
+        have hnotDisH : ¬ Healthy.isDisallowedOutsideFenceLine line := fun hd =>
+          hdis ((healthy_isDisallowedOutsideFence_iff line).mp hd)
+        cases hopen : fenceOpen? line with
         | none =>
-          have hrestLen : rest.length ≤ m := by simp at hlen; omega
-          have hnohead : ¬ Healthy.isHeadingLine line := by
-            rw [healthy_isHeadingLine_iff]
-            simp [hh]
-          have hopenH : Healthy.fenceOpenCount? line = none := by
+          have hfinRest : (annotateFences .outside rest).2 = .outside := by
+            simpa [annotateFences, stepFence, hdisF, hopen] using hfin
+          cases hh : headingTitle? line with
+          | some title =>
+            exact .inr ⟨[], line, title, rest, rfl, hh, .nil, hfinRest⟩
+          | none =>
+            have hrestLen : rest.length ≤ m := by simp at hlen; omega
+            have hnohead : ¬ Healthy.isHeadingLine line := by
+              rw [healthy_isHeadingLine_iff]
+              simp [hh]
+            have hopenH : Healthy.fenceOpenCount? line = none := by
+              simpa [healthy_fenceOpen_eq] using hopen
+            rcases ih rest hrestLen hfinRest with hbal | ⟨pre, hd, title, rem, rfl, hhd, hpreBal, hremFin⟩
+            · exact .inl (.plain hopenH hnotDisH hnohead hbal)
+            · exact .inr ⟨line :: pre, hd, title, rem, rfl, hhd, .plain hopenH hnotDisH hnohead hpreBal, hremFin⟩
+        | some k =>
+          have hfinInner : (annotateFences (.inside k) rest).2 = .outside := by
+            simpa [annotateFences, stepFence, hdisF, hopen] using hfin
+          obtain ⟨inner, closeLine, tail, rfl, hinner, hclose⟩ :=
+            exists_fence_close_of_final_outside k rest hfinInner
+          have hi := annotateFences_inside k inner hinner
+          have happ := annotateFences_append (.inside k) inner (closeLine :: tail)
+          rw [hi.1, hi.2] at happ
+          have hfinTail : (annotateFences .outside tail).2 = .outside := by
+            simpa [happ, annotateFences, stepFence, hclose] using hfinInner
+          have htailLen : tail.length ≤ m := by simp at hlen; omega
+          have hopenH : Healthy.fenceOpenCount? line = some k := by
             simpa [healthy_fenceOpen_eq] using hopen
-          rcases ih rest hrestLen hfinRest with hbal | ⟨pre, title, rem, rfl, hpreBal, hremFin⟩
-          · exact .inl (.plain hopenH hnohead hbal)
-          · exact .inr ⟨line :: pre, title, rem, rfl, .plain hopenH hnohead hpreBal, hremFin⟩
-      | some k =>
-        have hfinInner : (annotateFences (.inside k) rest).2 = .outside := by
-          simpa [annotateFences, stepFence, hopen] using hfin
-        obtain ⟨inner, closeLine, tail, rfl, hinner, hclose⟩ :=
-          exists_fence_close_of_final_outside k rest hfinInner
-        have hi := annotateFences_inside k inner hinner
-        have happ := annotateFences_append (.inside k) inner (closeLine :: tail)
-        rw [hi.1, hi.2] at happ
-        have hfinTail : (annotateFences .outside tail).2 = .outside := by
-          simpa [happ, annotateFences, stepFence, hclose] using hfinInner
-        have htailLen : tail.length ≤ m := by simp at hlen; omega
-        have hopenH : Healthy.fenceOpenCount? line = some k := by
-          simpa [healthy_fenceOpen_eq] using hopen
-        have hinnerH : ∀ l ∈ inner, ¬ Healthy.isFenceCloseLine k l ∧ ¬ Healthy.isInvalidFenceCloseLine k l := by
-          intro l hm
-          refine ⟨?_, ?_⟩
-          · intro hc
-            have := (healthy_isFenceClose_iff k l).mp hc
-            rw [(hinner l hm).1] at this
-            cases this
-          · intro hc
-            have := (healthy_isInvalidFenceClose_iff k l).mp hc
-            rw [(hinner l hm).2] at this
-            cases this
-        have hcloseH : Healthy.isFenceCloseLine k closeLine :=
-          (healthy_isFenceClose_iff k closeLine).mpr hclose
-        rcases ih tail htailLen hfinTail with hbal | ⟨pre, title, rem, rfl, hpreBal, hremFin⟩
-        · exact .inl (.fenced hopenH hinnerH hcloseH hbal)
-        · exact .inr ⟨line :: inner ++ closeLine :: pre, title, rem,
-            by simp [List.append_assoc], .fenced hopenH hinnerH hcloseH hpreBal, hremFin⟩
+          have hinnerH : ∀ l ∈ inner, ¬ Healthy.isFenceCloseLine k l ∧ ¬ Healthy.isInvalidFenceCloseLine k l := by
+            intro l hm
+            refine ⟨?_, ?_⟩
+            · intro hc
+              have := (healthy_isFenceClose_iff k l).mp hc
+              rw [(hinner l hm).1] at this
+              cases this
+            · intro hc
+              have := (healthy_isInvalidFenceClose_iff k l).mp hc
+              rw [(hinner l hm).2] at this
+              cases this
+          have hcloseH : Healthy.isFenceCloseLine k closeLine :=
+            (healthy_isFenceClose_iff k closeLine).mpr hclose
+          rcases ih tail htailLen hfinTail with hbal | ⟨pre, hd, title, rem, rfl, hhd, hpreBal, hremFin⟩
+          · exact .inl (.fenced hopenH hinnerH hcloseH hbal)
+          · exact .inr ⟨line :: inner ++ closeLine :: pre, hd, title, rem,
+              by simp [List.append_assoc], hhd, .fenced hopenH hinnerH hcloseH hpreBal, hremFin⟩
 
 theorem balancedBody_iff_annotateFences (xs : List String) :
     Healthy.BalancedBody xs ↔
@@ -1725,18 +1879,17 @@ theorem balancedBody_iff_annotateFences (xs : List String) :
   · exact balancedBody_to_annotate
   · rintro ⟨hfin, hnohead⟩
     rcases split_first_top_heading_aux xs.length xs (Nat.le_refl _) hfin with hbal |
-      ⟨pre, title, rest, rfl, hpreBal, _⟩
+      ⟨pre, hd, title, rest, rfl, hhd, hpreBal, _⟩
     · exact hbal
     · exfalso
       have hpre := balancedBody_to_annotate hpreBal
-      have happ := annotateFences_append .outside pre (("## " ++ title) :: rest)
+      have happ := annotateFences_append .outside pre (hd :: rest)
       rw [hpre.1] at happ
-      have hmem : (.outside, "## " ++ title) ∈ (annotateFences .outside (pre ++ ("## " ++ title) :: rest)).1 := by
+      have hmem : (.outside, hd) ∈ (annotateFences .outside (pre ++ hd :: rest)).1 := by
         rw [happ]
         simp [annotateFences]
       have hnone := hnohead _ hmem rfl
-      have hsome := (headingTitle_eq_some_iff ("## " ++ title) title).mpr rfl
-      rw [hsome] at hnone
+      rw [hhd] at hnone
       cases hnone
 
 theorem groupRawSectionsAux_no_heading_none (ax ay : List (FenceState × String))
@@ -1803,16 +1956,18 @@ theorem sectionBlocks_to_raw {rest titles : List String} (hsb : Healthy.SectionB
     simp [annotateFences, groupRawSectionsAux]
   | @cons title body tail titles' hknown hbal hnonws htail hnin ih =>
     have hbd := balancedBody_to_annotate hbal
-    have hopenH : fenceOpen? ("## " ++ title) = none :=
-      fenceOpen_none_of_heading ((headingTitle_eq_some_iff _ _).mpr rfl)
     have hheadEq : headingTitle? ("## " ++ title) = some title :=
-      (headingTitle_eq_some_iff _ _).mpr rfl
+      headingTitle_of_canonical title
+    have hopenH : fenceOpen? ("## " ++ title) = none :=
+      fenceOpen_none_of_heading hheadEq
+    have hdisH : isDisallowedOutsideFence ("## " ++ title) = false :=
+      disallowedOutsideFence_false_of_heading hheadEq
     have happ := annotateFences_append .outside body tail
     rw [hbd.1] at happ
     have hfull : annotateFences .outside (("## " ++ title) :: (body ++ tail)) =
         ((.outside, "## " ++ title) :: ((annotateFences .outside body).1 ++ (annotateFences .outside tail).1),
           (annotateFences .outside tail).2) := by
-      simp [annotateFences, stepFence, hopenH, happ]
+      simp [annotateFences, stepFence, hdisH, hopenH, happ]
     have hgrp : groupRawSectionsAux none (annotateFences .outside (("## " ++ title) :: (body ++ tail))).1 =
         (title, body) :: groupRawSectionsAux none (annotateFences .outside tail).1 := by
       rw [hfull]
@@ -1824,11 +1979,13 @@ theorem sectionBlocks_to_raw {rest titles : List String} (hsb : Healthy.SectionB
       | nil =>
         simp [annotateFences, groupRawSectionsAux]
       | @cons title2 body2 tail2 titles2 _ _ _ _ _ =>
-        have hopen2 : fenceOpen? ("## " ++ title2) = none :=
-          fenceOpen_none_of_heading ((headingTitle_eq_some_iff _ _).mpr rfl)
         have hhead2 : headingTitle? ("## " ++ title2) = some title2 :=
-          (headingTitle_eq_some_iff _ _).mpr rfl
-        simp [annotateFences, stepFence, hopen2, groupRawSectionsAux, hhead2]
+          headingTitle_of_canonical title2
+        have hopen2 : fenceOpen? ("## " ++ title2) = none :=
+          fenceOpen_none_of_heading hhead2
+        have hdis2 : isDisallowedOutsideFence ("## " ++ title2) = false :=
+          disallowedOutsideFence_false_of_heading hhead2
+        simp [annotateFences, stepFence, hdis2, hopen2, groupRawSectionsAux, hhead2]
     refine ⟨?_, ?_, ?_, List.nodup_cons.mpr ⟨hnin, ih.2.2.2⟩⟩
     · rw [hfull]; exact ih.1
     · rw [hgrp]; simp [ih.2.1]
@@ -1859,24 +2016,22 @@ theorem raw_to_sectionBlocks_aux :
   | succ m ih =>
     intro xs hlen hfin hall hnd
     rcases split_first_top_heading_aux xs.length xs (Nat.le_refl _) hfin with hbal |
-      ⟨pre, title, rest, rfl, hpreBal, hrestFin⟩
+      ⟨pre, hd, title, rest, rfl, hheadEq, hpreBal, hrestFin⟩
     · exact ⟨xs, [], [], by simp, hbal, .nil⟩
     · have hpre := balancedBody_to_annotate hpreBal
-      have hopenH : fenceOpen? ("## " ++ title) = none :=
-        fenceOpen_none_of_heading ((headingTitle_eq_some_iff _ _).mpr rfl)
-      have hheadEq : headingTitle? ("## " ++ title) = some title :=
-        (headingTitle_eq_some_iff _ _).mpr rfl
-      have happPre := annotateFences_append .outside pre (("## " ++ title) :: rest)
+      have hopenH : fenceOpen? hd = none := fenceOpen_none_of_heading hheadEq
+      have hdisH : isDisallowedOutsideFence hd = false := disallowedOutsideFence_false_of_heading hheadEq
+      have happPre := annotateFences_append .outside pre (hd :: rest)
       rw [hpre.1] at happPre
-      have hgrpPre : groupRawSectionsAux none (annotateFences .outside (pre ++ ("## " ++ title) :: rest)).1 =
+      have hgrpPre : groupRawSectionsAux none (annotateFences .outside (pre ++ hd :: rest)).1 =
           groupRawSectionsAux (some (title, [])) (annotateFences .outside rest).1 := by
         rw [happPre]
         rw [groupRawSectionsAux_no_heading_none _ _ hpre.2]
-        simp [annotateFences, stepFence, hopenH, groupRawSectionsAux, hheadEq]
+        simp [annotateFences, stepFence, hdisH, hopenH, groupRawSectionsAux, hheadEq]
       rcases split_first_top_heading_aux rest.length rest (Nat.le_refl _) hrestFin with hbodyBal |
-        ⟨body, title2, rest2, rfl, hbodyBal, hrest2Fin⟩
+        ⟨body, hd2, title2, rest2, rfl, hhead2, hbodyBal, hrest2Fin⟩
       · have hbd := balancedBody_to_annotate hbodyBal
-        have hgrpAll : groupRawSectionsAux none (annotateFences .outside (pre ++ ("## " ++ title) :: rest)).1 =
+        have hgrpAll : groupRawSectionsAux none (annotateFences .outside (pre ++ hd :: rest)).1 =
             [(title, rest)] := by
           rw [hgrpPre]
           have haux := groupRawSectionsAux_no_heading_some title [] (annotateFences .outside rest).1 [] hbd.2
@@ -1884,51 +2039,51 @@ theorem raw_to_sectionBlocks_aux :
           rw [haux, annotateFences_map_snd]
           simp [groupRawSectionsAux]
         have hp := hall (title, rest) (by rw [hgrpAll]; exact List.mem_cons_self)
+        have hhdEq : hd = "## " ++ title := headingTitle_eq_some_of_known hheadEq hp.1
+        subst hhdEq
         have hsbSingle : Healthy.SectionBlocks (("## " ++ title) :: (rest ++ [])) [title] :=
           Healthy.SectionBlocks.cons hp.1 hbodyBal
             (by simpa [healthy_joinLines_eq] using (healthy_hasNonWhitespace_iff _).mpr hp.2)
             .nil List.not_mem_nil
         exact ⟨pre, ("## " ++ title) :: rest, [title], rfl, hpreBal, by simpa using hsbSingle⟩
       · have hbd := balancedBody_to_annotate hbodyBal
-        have hopen2 : fenceOpen? ("## " ++ title2) = none :=
-          fenceOpen_none_of_heading ((headingTitle_eq_some_iff _ _).mpr rfl)
-        have hhead2 : headingTitle? ("## " ++ title2) = some title2 :=
-          (headingTitle_eq_some_iff _ _).mpr rfl
-        have happBody := annotateFences_append .outside body (("## " ++ title2) :: rest2)
+        have hopen2 : fenceOpen? hd2 = none := fenceOpen_none_of_heading hhead2
+        have hdis2 : isDisallowedOutsideFence hd2 = false := disallowedOutsideFence_false_of_heading hhead2
+        have happBody := annotateFences_append .outside body (hd2 :: rest2)
         rw [hbd.1] at happBody
         have hgrpAll :
             groupRawSectionsAux none
-              (annotateFences .outside (pre ++ ("## " ++ title) :: (body ++ ("## " ++ title2) :: rest2))).1 =
+              (annotateFences .outside (pre ++ hd :: (body ++ hd2 :: rest2))).1 =
             (title, body) ::
-              groupRawSectionsAux none (annotateFences .outside (("## " ++ title2) :: rest2)).1 := by
+              groupRawSectionsAux none (annotateFences .outside (hd2 :: rest2)).1 := by
           rw [hgrpPre, happBody]
           rw [groupRawSectionsAux_no_heading_some title [] (annotateFences .outside body).1 _ hbd.2]
           rw [annotateFences_map_snd]
-          simp [annotateFences, stepFence, hopen2, groupRawSectionsAux, hhead2]
-        have htailFin : (annotateFences .outside (("## " ++ title2) :: rest2)).2 = .outside := by
-          simpa [annotateFences, stepFence, hopen2] using hrest2Fin
-        have htailLen : (("## " ++ title2) :: rest2).length ≤ m := by
+          simp [annotateFences, stepFence, hdis2, hopen2, groupRawSectionsAux, hhead2]
+        have htailFin : (annotateFences .outside (hd2 :: rest2)).2 = .outside := by
+          simpa [annotateFences, stepFence, hdis2, hopen2] using hrest2Fin
+        have htailLen : (hd2 :: rest2).length ≤ m := by
           simp only [List.length_append, List.length_cons] at hlen ⊢
           omega
-        have htailAll : ∀ p ∈ groupRawSectionsAux none (annotateFences .outside (("## " ++ title2) :: rest2)).1,
+        have htailAll : ∀ p ∈ groupRawSectionsAux none (annotateFences .outside (hd2 :: rest2)).1,
             Healthy.knownSectionTitle p.1 ∧ HasNonWhitespace (Records.joinLines p.2) := by
           intro p hp
           exact hall p (by rw [hgrpAll]; exact List.mem_cons_of_mem _ hp)
-        have hndSplit : title ∉ (groupRawSectionsAux none (annotateFences .outside (("## " ++ title2) :: rest2)).1).map Prod.fst ∧
-            ((groupRawSectionsAux none (annotateFences .outside (("## " ++ title2) :: rest2)).1).map Prod.fst).Nodup := by
+        have hndSplit : title ∉ (groupRawSectionsAux none (annotateFences .outside (hd2 :: rest2)).1).map Prod.fst ∧
+            ((groupRawSectionsAux none (annotateFences .outside (hd2 :: rest2)).1).map Prod.fst).Nodup := by
           rw [hgrpAll, List.map_cons, List.nodup_cons] at hnd
           exact hnd
         obtain ⟨pre2, restTail, titles2, hsplit2, hpre2Bal, hsb2⟩ :=
-          ih (("## " ++ title2) :: rest2) htailLen htailFin htailAll hndSplit.2
+          ih (hd2 :: rest2) htailLen htailFin htailAll hndSplit.2
         have hpre2Nil : pre2 = [] := by
           cases pre2 with
           | nil => rfl
           | cons l ls =>
             exfalso
-            have hlEq : l = "## " ++ title2 := (List.cons.inj hsplit2).1.symm
-            subst hlEq
+            have hlEq : l = hd2 := (List.cons.inj hsplit2).1.symm
+            rw [hlEq] at hpre2Bal
             have hbd2 := balancedBody_to_annotate hpre2Bal
-            have hmem : (.outside, "## " ++ title2) ∈ (annotateFences .outside (("## " ++ title2) :: ls)).1 := by
+            have hmem : (.outside, hd2) ∈ (annotateFences .outside (hd2 :: ls)).1 := by
               simp [annotateFences]
             have hnone := hbd2.2 _ hmem rfl
             rw [hhead2] at hnone
@@ -1937,14 +2092,16 @@ theorem raw_to_sectionBlocks_aux :
         simp only [List.nil_append] at hsplit2
         rw [← hsplit2] at hsb2
         have htitlesEq :
-            (groupRawSectionsAux none (annotateFences .outside (("## " ++ title2) :: rest2)).1).map Prod.fst =
+            (groupRawSectionsAux none (annotateFences .outside (hd2 :: rest2)).1).map Prod.fst =
               titles2 :=
           (sectionBlocks_to_raw hsb2).2.1
         have hp := hall (title, body) (by rw [hgrpAll]; exact List.mem_cons_self)
+        have hhdEq : hd = "## " ++ title := headingTitle_eq_some_of_known hheadEq hp.1
+        subst hhdEq
         have hnin : title ∉ titles2 := by
           rw [← htitlesEq]
           exact hndSplit.1
-        exact ⟨pre, ("## " ++ title) :: (body ++ (("## " ++ title2) :: rest2)), title :: titles2,
+        exact ⟨pre, ("## " ++ title) :: (body ++ (hd2 :: rest2)), title :: titles2,
           rfl, hpreBal,
           .cons hp.1 hbodyBal
             (by simpa [healthy_joinLines_eq] using (healthy_hasNonWhitespace_iff _).mpr hp.2)

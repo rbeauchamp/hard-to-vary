@@ -782,6 +782,25 @@ def mapFenceState : HardToVary.Sections.FenceState → Records.FenceState
   | .inside k => .inside k
   | .invalid => .invalid
 
+theorem sections_leadingSpaces_eq (cs : List Char) :
+    HardToVary.Sections.leadingSpaces cs = Records.leadingSpaces cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases hc : c = ' '
+    · subst hc; simp [HardToVary.Sections.leadingSpaces, Records.leadingSpaces, ih]
+    · have h1 : HardToVary.Sections.leadingSpaces (c :: rest) = 0 := by
+        unfold HardToVary.Sections.leadingSpaces
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      have h2 : Records.leadingSpaces (c :: rest) = 0 := by
+        unfold Records.leadingSpaces
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      rw [h1, h2]
+
 theorem sections_leadingBackticks_eq (cs : List Char) :
     HardToVary.Sections.leadingBackticks cs = Records.leadingBackticks cs := by
   induction cs with
@@ -801,6 +820,25 @@ theorem sections_leadingBackticks_eq (cs : List Char) :
         · rfl
       rw [h1, h2]
 
+theorem sections_leadingTildes_eq (cs : List Char) :
+    HardToVary.Sections.leadingTildes cs = Records.leadingTildes cs := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases hc : c = '~'
+    · subst hc; simp [HardToVary.Sections.leadingTildes, Records.leadingTildes, ih]
+    · have h1 : HardToVary.Sections.leadingTildes (c :: rest) = 0 := by
+        unfold HardToVary.Sections.leadingTildes
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      have h2 : Records.leadingTildes (c :: rest) = 0 := by
+        unfold Records.leadingTildes
+        split <;> rename_i heq
+        · exfalso; exact hc (List.cons.inj heq).1
+        · rfl
+      rw [h1, h2]
+
 theorem sections_fenceOpen_eq (line : String) :
     HardToVary.Sections.fenceOpen? line = Records.fenceOpen? line := by
   unfold HardToVary.Sections.fenceOpen? Records.fenceOpen?
@@ -810,6 +848,11 @@ theorem sections_fenceOpen_eq (line : String) :
   · simp [h]
   · simp [h]
 
+theorem sections_isDisallowedOutsideFence_eq (line : String) :
+    HardToVary.Sections.isDisallowedOutsideFence line = Records.isDisallowedOutsideFence line := by
+  unfold HardToVary.Sections.isDisallowedOutsideFence Records.isDisallowedOutsideFence
+  simp only [sections_leadingSpaces_eq, sections_leadingTildes_eq, sections_leadingBackticks_eq]
+
 theorem sections_isFenceClose_eq (k : Nat) (line : String) :
     HardToVary.Sections.isFenceClose k line = Records.isFenceClose k line := by
   unfold HardToVary.Sections.isFenceClose Records.isFenceClose
@@ -818,15 +861,19 @@ theorem sections_isFenceClose_eq (k : Nat) (line : String) :
 theorem sections_isInvalidFenceClose_eq (k : Nat) (line : String) :
     HardToVary.Sections.isInvalidFenceClose k line = Records.isInvalidFenceClose k line := by
   unfold HardToVary.Sections.isInvalidFenceClose Records.isInvalidFenceClose
-  rw [sections_leadingBackticks_eq]
+  simp only [sections_leadingSpaces_eq, sections_leadingBackticks_eq]
 
 theorem sections_stepFence_eq (st : HardToVary.Sections.FenceState) (line : String) :
     mapFenceState (HardToVary.Sections.stepFence st line) =
       Records.stepFence (mapFenceState st) line := by
   cases st with
   | outside =>
-    simp only [HardToVary.Sections.stepFence, Records.stepFence, mapFenceState, sections_fenceOpen_eq]
-    cases Records.fenceOpen? line <;> rfl
+    simp only [HardToVary.Sections.stepFence, Records.stepFence, mapFenceState,
+      sections_isDisallowedOutsideFence_eq, sections_fenceOpen_eq]
+    cases Records.isDisallowedOutsideFence line with
+    | true => rfl
+    | false =>
+      cases Records.fenceOpen? line <;> rfl
   | inside k =>
     simp only [HardToVary.Sections.stepFence, Records.stepFence, mapFenceState,
       sections_isFenceClose_eq, sections_isInvalidFenceClose_eq]
@@ -851,6 +898,7 @@ theorem sections_annotateFences_eq (st : HardToVary.Sections.FenceState) (lines 
 theorem sections_headingTitle_eq (line : String) :
     HardToVary.Sections.headingTitle? line = Records.headingTitle? line := by
   unfold HardToVary.Sections.headingTitle? Records.headingTitle?
+  simp only [sections_leadingSpaces_eq]
   rfl
 
 theorem sections_parseSectionKind_eq (title : String) :

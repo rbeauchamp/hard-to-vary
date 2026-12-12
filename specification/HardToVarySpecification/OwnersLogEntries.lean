@@ -65,7 +65,7 @@ project hard-to-vary
 id restatement-parseHeader
 date 2026-12-12
 words 1
-| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch) and #24 (C0/DEL control character rejection)
+| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch), #22 (fail-closed CommonMark tilde/indented fences and indented/tab ## headings), and #24 (C0/DEL control character rejection)
 by rbeauchamp
 as owner
 record HardToVarySpecification.Records.parseHeaderRecord
@@ -100,7 +100,7 @@ revision 1160
 | ```
 | 
 | - **Requires:** For every input and returned header, ok_valid_header requires ValidHeader input hdr: the input begins with a closed ```yaml ... ``` block whose lines are key-value pairs for the six required keys STATUS, MODE (FORMAL_PROOF or EMPIRICAL), EXECUTED, TOOLING, OBLIGATIONS_DISCHARGED, REPAIR_ROUNDS_USED plus optional EARLY_STOP (PROVED_IMPOSSIBLE or EXTERNAL_BLOCKER), with no duplicates, unknown keys, or malformed values, and with EXECUTED: false forcing TOOLING: none.
-| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values, or EXECUTED: false with non-none TOOLING.
+| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values (including C0/DEL control characters in TOOLING), or EXECUTED: false with non-none TOOLING.
 | - **Still allows:** Any total parser that accepts valid six-key (or seven-key with optional EARLY_STOP) fenced YAML headers and returns the exact parsed Header.
 | - **Freedom O5 leaves:** Fixes the returned Header uniquely whenever an input is accepted.
 | 
@@ -1279,7 +1279,7 @@ revision 1160
 | ```
 | 
 | - **Requires:** For every input and returned header, ok_valid_header requires ValidHeader input hdr: the input begins with a closed ```yaml ... ``` block whose lines are key-value pairs for the six required keys STATUS, MODE (FORMAL_PROOF or EMPIRICAL), EXECUTED, TOOLING, OBLIGATIONS_DISCHARGED, REPAIR_ROUNDS_USED plus optional EARLY_STOP (PROVED_IMPOSSIBLE or EXTERNAL_BLOCKER), with no duplicates, unknown keys, or malformed values, and with EXECUTED: false forcing TOOLING: none.
-| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values, or EXECUTED: false with non-none TOOLING.
+| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values (including C0/DEL control characters in TOOLING), or EXECUTED: false with non-none TOOLING.
 | - **Still allows:** Any total parser that accepts valid six-key (or seven-key with optional EARLY_STOP) fenced YAML headers and returns the exact parsed Header.
 | - **Freedom O5 leaves:** Fixes the returned Header uniquely whenever an input is accepted.
 | 
@@ -3043,7 +3043,7 @@ revision 1160
 | ```
 | 
 | - **Requires:** For every input and returned header, ok_valid_header requires ValidHeader input hdr: the input begins with a closed ```yaml ... ``` block whose lines are key-value pairs for the six required keys STATUS, MODE (FORMAL_PROOF or EMPIRICAL), EXECUTED, TOOLING, OBLIGATIONS_DISCHARGED, REPAIR_ROUNDS_USED plus optional EARLY_STOP (PROVED_IMPOSSIBLE or EXTERNAL_BLOCKER), with no duplicates, unknown keys, or malformed values, and with EXECUTED: false forcing TOOLING: none.
-| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values, or EXECUTED: false with non-none TOOLING.
+| - **Rules out:** Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values (including C0/DEL control characters in TOOLING), or EXECUTED: false with non-none TOOLING.
 | - **Still allows:** Any total parser that accepts valid six-key (or seven-key with optional EARLY_STOP) fenced YAML headers and returns the exact parsed Header.
 | - **Freedom O5 leaves:** Fixes the returned Header uniquely whenever an input is accepted.
 | 
@@ -4772,11 +4772,11 @@ project hard-to-vary
 id restatement-parseSections
 date 2026-12-12
 words 1
-| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch) and #24 (C0/DEL control character rejection)
+| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch), #22 (fail-closed CommonMark tilde/indented fences and indented/tab ## headings), and #24 (C0/DEL control character rejection)
 by rbeauchamp
 as owner
 record HardToVarySpecification.Records.parseSectionsRecord
-revision 1183
+revision 1257
 | # The intent record HardToVarySpecification.Records.parseSectionsRecord
 | 
 | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.
@@ -4806,7 +4806,7 @@ revision 1183
 | fun (f : HardToVarySpecification.Records.ParseSectionsFn) => ∀ (input : String), ∀ (secs : List.{0} HardToVary.Section), @Eq.{1} (Except.{0, 0} HardToVary.SectionsError (List.{0} HardToVary.Section)) (f input) (@Except.ok.{0, 0} HardToVary.SectionsError (List.{0} HardToVary.Section) secs) → HardToVarySpecification.Records.ValidSections input secs
 | ```
 | 
-| - **Requires:** For every input and returned section list, ok_valid_sections requires ValidSections input secs: all backtick code fences close cleanly without trailing characters, every level-2 heading ## <Title> outside fences matches one of the eleven closed SectionKind titles (including Iteration Log) without duplicates, and every section body contains at least one non-whitespace character.
+| - **Requires:** For every input and returned section list, ok_valid_sections requires ValidSections input secs: all backtick code fences close cleanly without trailing characters or leading indentation (refusing tilde and indented fences), every level-2 heading ## <Title> outside fences (including indented or tab-separated ## lines) matches one of the eleven closed SectionKind titles (including Iteration Log) without duplicates, and every section body contains at least one printable non-whitespace character (excluding C0/DEL control characters).
 | - **Rules out:** Accepting unclosed code fences, unrecognized ## headings outside fences, duplicate section kinds, or empty/whitespace-only section bodies.
 | - **Still allows:** Any total parser that tracks backtick fences, ignores headings inside fences, and returns the exact ordered list of parsed sections.
 | - **Freedom O5 leaves:** Fixes the returned List Section uniquely whenever an input is accepted.
@@ -4830,7 +4830,7 @@ revision 1183
 | fun (p : Prod.{0, 0} String (List.{0} HardToVary.Section)) => HardToVarySpecification.Records.ValidSections (@Prod.fst.{0, 0} String (List.{0} HardToVary.Section) p) (@Prod.snd.{0, 0} String (List.{0} HardToVary.Section) p)
 | ```
 | 
-| - **Requires:** ValidSections holds of (input, secs) iff rawSectionsOf input ends with finalFence = none, every raw section header maps via parseSectionKind? to the corresponding Section in secs with body equal to joinLines of its raw body lines, the section kinds are duplicate-free, and every section body has non-whitespace content.
+| - **Requires:** ValidSections holds of (input, secs) iff rawSectionsOf input ends with finalFence = FenceState.outside, every raw section header maps via parseSectionKind? to the corresponding Section in secs with body equal to joinLines of its raw body lines, the section kinds are duplicate-free, and every section body has non-whitespace content (excluding C0/DEL control characters).
 | - **Rules out:** Unclosed fences (including fences with trailing spaces on closing fence lines), unrecognized headings, duplicate section kinds, or blank section bodies.
 | - **Still allows:** Any input with balanced backtick fences and zero or more distinct, non-blank recognized ## sections.
 | - **Freedom O5 leaves:** Predicate defining exact section extraction and validity.
@@ -5207,7 +5207,7 @@ revision 1183
 | Its value:
 | 
 | ```lean
-| fun (state : HardToVarySpecification.Records.FenceState) => fun (line : String) => HardToVarySpecification.Records.stepFence.match_3.{1} (fun (x : HardToVarySpecification.Records.FenceState) => HardToVarySpecification.Records.FenceState) state (fun («_» : Unit) => HardToVarySpecification.Records.stepFence.match_1.{1} (fun (x : Option.{0} Nat) => HardToVarySpecification.Records.FenceState) (HardToVarySpecification.Records.fenceOpen? line) (fun (k : Nat) => HardToVarySpecification.Records.FenceState.inside k) (fun (x : Unit) => HardToVarySpecification.Records.FenceState.outside)) (fun (k : Nat) => @ite.{1} HardToVarySpecification.Records.FenceState (@Eq.{1} Bool (HardToVarySpecification.Records.isFenceClose k line) Bool.true) (instDecidableEqBool (HardToVarySpecification.Records.isFenceClose k line) Bool.true) HardToVarySpecification.Records.FenceState.outside (@ite.{1} HardToVarySpecification.Records.FenceState (@Eq.{1} Bool (HardToVarySpecification.Records.isInvalidFenceClose k line) Bool.true) (instDecidableEqBool (HardToVarySpecification.Records.isInvalidFenceClose k line) Bool.true) HardToVarySpecification.Records.FenceState.invalid (HardToVarySpecification.Records.FenceState.inside k))) (fun («_» : Unit) => HardToVarySpecification.Records.FenceState.invalid)
+| fun (state : HardToVarySpecification.Records.FenceState) => fun (line : String) => HardToVarySpecification.Records.stepFence.match_3.{1} (fun (x : HardToVarySpecification.Records.FenceState) => HardToVarySpecification.Records.FenceState) state (fun («_» : Unit) => @ite.{1} HardToVarySpecification.Records.FenceState (@Eq.{1} Bool (HardToVarySpecification.Records.isDisallowedOutsideFence line) Bool.true) (instDecidableEqBool (HardToVarySpecification.Records.isDisallowedOutsideFence line) Bool.true) HardToVarySpecification.Records.FenceState.invalid (HardToVarySpecification.Records.stepFence.match_1.{1} (fun (x : Option.{0} Nat) => HardToVarySpecification.Records.FenceState) (HardToVarySpecification.Records.fenceOpen? line) (fun (k : Nat) => HardToVarySpecification.Records.FenceState.inside k) (fun (x : Unit) => HardToVarySpecification.Records.FenceState.outside))) (fun (k : Nat) => @ite.{1} HardToVarySpecification.Records.FenceState (@Eq.{1} Bool (HardToVarySpecification.Records.isFenceClose k line) Bool.true) (instDecidableEqBool (HardToVarySpecification.Records.isFenceClose k line) Bool.true) HardToVarySpecification.Records.FenceState.outside (@ite.{1} HardToVarySpecification.Records.FenceState (@Eq.{1} Bool (HardToVarySpecification.Records.isInvalidFenceClose k line) Bool.true) (instDecidableEqBool (HardToVarySpecification.Records.isInvalidFenceClose k line) Bool.true) HardToVarySpecification.Records.FenceState.invalid (HardToVarySpecification.Records.FenceState.inside k))) (fun («_» : Unit) => HardToVarySpecification.Records.FenceState.invalid)
 | ```
 | 
 | ### HardToVarySpecification.Records.stepFence.match_3
@@ -5238,32 +5238,92 @@ revision 1183
 | fun {motive : ∀ (t : HardToVarySpecification.Records.FenceState), Sort u} => fun (t : HardToVarySpecification.Records.FenceState) => fun (outside : motive HardToVarySpecification.Records.FenceState.outside) => fun (inside : ∀ (ticks : Nat), motive (HardToVarySpecification.Records.FenceState.inside ticks)) => fun (invalid : motive HardToVarySpecification.Records.FenceState.invalid) => @HardToVarySpecification.Records.FenceState.rec.{u} motive outside (fun (ticks : Nat) => inside ticks) invalid t
 | ```
 | 
-| ### HardToVarySpecification.Records.stepFence.match_1
-| 
-| A definition. It has the universe parameter u_1. Its type:
-| 
-| ```lean
-| ∀ (motive : Option.{0} Nat → Sort u_1), ∀ (x : Option.{0} Nat), ∀ (h_1 : ∀ (k : Nat), motive (@Option.some.{0} Nat k)), ∀ (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Nat)), motive x
-| ```
-| 
-| Its value:
-| 
-| ```lean
-| fun (motive : Option.{0} Nat → Sort u_1) => fun (x : Option.{0} Nat) => fun (h_1 : ∀ (k : Nat), motive (@Option.some.{0} Nat k)) => fun (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Nat)) => @Option.casesOn.{u_1, 0} Nat (fun (x_1 : Option.{0} Nat) => motive x_1) x (h_2 Unit.unit) (fun (val : Nat) => h_1 val)
-| ```
-| 
-| ### HardToVarySpecification.Records.fenceOpen?
+| ### HardToVarySpecification.Records.isDisallowedOutsideFence
 | 
 | A definition. It has no universe parameter. Its type:
 | 
 | ```lean
-| ∀ (line : String), Option.{0} Nat
+| ∀ (line : String), Bool
 | ```
 | 
 | Its value:
 | 
 | ```lean
-| fun (line : String) => have n : Nat := HardToVarySpecification.Records.leadingBackticks (String.toList line); have rest : List.{0} Char := @List.drop.{0} Char n (String.toList line); @ite.{1} (Option.{0} Nat) (And (@GE.ge.{0} Nat instLENat n (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Not (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96))))) (@instDecidableAnd (@GE.ge.{0} Nat instLENat n (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Not (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) n) (@instDecidableNot (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96))) (@List.instDecidableMemOfLawfulBEq.{0} Char (@instBEqOfDecidableEq.{0} Char instDecidableEqChar) (@instLawfulBEq.{0} Char instDecidableEqChar) (Char.ofNat (nat_lit 96)) rest))) (@Option.some.{0} Nat n) (@Option.none.{0} Nat)
+| fun (line : String) => have cs : List.{0} Char := String.toList line; have s : Nat := HardToVarySpecification.Records.leadingSpaces cs; have afterSpaces : List.{0} Char := @List.drop.{0} Char s cs; @ite.{1} Bool (@LE.le.{0} Nat instLENat s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Nat.decLe s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (have t : Nat := HardToVarySpecification.Records.leadingTildes afterSpaces; have b : Nat := HardToVarySpecification.Records.leadingBackticks afterSpaces; have afterTicks : List.{0} Char := @List.drop.{0} Char b afterSpaces; Bool.or (@Decidable.decide (@GE.ge.{0} Nat instLENat t (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) t)) (Bool.and (Bool.and (@Decidable.decide (@GE.ge.{0} Nat instLENat s (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) s)) (@Decidable.decide (@GE.ge.{0} Nat instLENat b (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) b))) (Bool.not (@List.contains.{0} Char (@instBEqOfDecidableEq.{0} Char instDecidableEqChar) afterTicks (Char.ofNat (nat_lit 96)))))) Bool.false
+| ```
+| 
+| ### HardToVarySpecification.Records.leadingSpaces
+| 
+| A definition by structural recursion. It has no universe parameter. Its type:
+| 
+| ```lean
+| List.{0} Char → Nat
+| ```
+| 
+| Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `HardToVarySpecification.Records.leadingSpaces.eq_def`, which Lean's kernel checked, stating its value at every argument:
+| 
+| ```lean
+| ∀ (x : List.{0} Char), @Eq.{1} Nat (HardToVarySpecification.Records.leadingSpaces x) (HardToVarySpecification.Records.leadingSpaces.match_1.{1} (fun (x_1 : List.{0} Char) => Nat) x (fun (rest : List.{0} Char) => @HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (HardToVarySpecification.Records.leadingSpaces rest) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (fun (x_1 : List.{0} Char) => @OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))
+| ```
+| 
+| The equation determines HardToVarySpecification.Records.leadingSpaces: Lean accepts a definition by structural recursion only when the right of the equation uses the values of HardToVarySpecification.Records.leadingSpaces, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. HardToVarySpecification.Records.leadingSpaces and its equation rest on no axiom but Lean's own.
+| 
+| ### HardToVarySpecification.Records.leadingSpaces.match_1
+| 
+| A definition. It has the universe parameter u_1. Its type:
+| 
+| ```lean
+| ∀ (motive : List.{0} Char → Sort u_1), ∀ (x : List.{0} Char), ∀ (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)), ∀ (h_2 : ∀ (x_1 : List.{0} Char), motive x_1), motive x
+| ```
+| 
+| Its value:
+| 
+| ```lean
+| fun (motive : List.{0} Char → Sort u_1) => fun (x : List.{0} Char) => fun (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)) => fun (h_2 : ∀ (x_1 : List.{0} Char), motive x_1) => @HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive x_1) x (fun (head : Char) => fun (tail : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char head tail)) (@Eq.{1} Char head (Char.ofNat (nat_lit 32))) (instDecidableEqChar head (Char.ofNat (nat_lit 32))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 32)) (fun (x_1 : Char) => motive (@List.cons.{0} Char x_1 tail)) (h_1 tail) head) (fun (x_1 : Not (@Eq.{1} Char head (Char.ofNat (nat_lit 32)))) => h_2 (@List.cons.{0} Char head tail))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x)) => h_2 x)
+| ```
+| 
+| ### HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1
+| 
+| A definition. It has the universe parameters u_1, u, in that order. Its type:
+| 
+| ```lean
+| ∀ {α : Type u}, ∀ {motive : ∀ (t : List.{u} α), Sort u_1}, ∀ (t : List.{u} α), ∀ (cons : ∀ (head : α), ∀ (tail : List.{u} α), motive (@List.cons.{u} α head tail)), (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α t)), motive t) → motive t
+| ```
+| 
+| Its value:
+| 
+| ```lean
+| fun {α : Type u} => fun {motive : ∀ (t : List.{u} α), Sort u_1} => fun (t : List.{u} α) => fun (cons : ∀ (head : α), ∀ (tail : List.{u} α), motive (@List.cons.{u} α head tail)) => @List.rec.{u_1, u} α (fun (x : List.{u} α) => (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α (@List.nil.{u} α))), motive (@List.nil.{u} α)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (head : α) => fun (tail : List.{u} α) => fun (tail_ih : (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α tail)), motive tail) → motive tail) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α (@List.cons.{u} α head tail))), motive (@List.cons.{u} α head tail)) => cons head tail) t
+| ```
+| 
+| ### HardToVarySpecification.Records.leadingTildes
+| 
+| A definition by structural recursion. It has no universe parameter. Its type:
+| 
+| ```lean
+| List.{0} Char → Nat
+| ```
+| 
+| Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `HardToVarySpecification.Records.leadingTildes.eq_def`, which Lean's kernel checked, stating its value at every argument:
+| 
+| ```lean
+| ∀ (x : List.{0} Char), @Eq.{1} Nat (HardToVarySpecification.Records.leadingTildes x) (HardToVarySpecification.Records.leadingTildes.match_1.{1} (fun (x_1 : List.{0} Char) => Nat) x (fun (rest : List.{0} Char) => @HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (HardToVarySpecification.Records.leadingTildes rest) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (fun (x_1 : List.{0} Char) => @OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))
+| ```
+| 
+| The equation determines HardToVarySpecification.Records.leadingTildes: Lean accepts a definition by structural recursion only when the right of the equation uses the values of HardToVarySpecification.Records.leadingTildes, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. HardToVarySpecification.Records.leadingTildes and its equation rest on no axiom but Lean's own.
+| 
+| ### HardToVarySpecification.Records.leadingTildes.match_1
+| 
+| A definition. It has the universe parameter u_1. Its type:
+| 
+| ```lean
+| ∀ (motive : List.{0} Char → Sort u_1), ∀ (x : List.{0} Char), ∀ (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 126)) rest)), ∀ (h_2 : ∀ (x_1 : List.{0} Char), motive x_1), motive x
+| ```
+| 
+| Its value:
+| 
+| ```lean
+| fun (motive : List.{0} Char → Sort u_1) => fun (x : List.{0} Char) => fun (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 126)) rest)) => fun (h_2 : ∀ (x_1 : List.{0} Char), motive x_1) => @HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive x_1) x (fun (head : Char) => fun (tail : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char head tail)) (@Eq.{1} Char head (Char.ofNat (nat_lit 126))) (instDecidableEqChar head (Char.ofNat (nat_lit 126))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 126)) (fun (x_1 : Char) => motive (@List.cons.{0} Char x_1 tail)) (h_1 tail) head) (fun (x_1 : Not (@Eq.{1} Char head (Char.ofNat (nat_lit 126)))) => h_2 (@List.cons.{0} Char head tail))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x)) => h_2 x)
 | ```
 | 
 | ### HardToVarySpecification.Records.leadingBackticks
@@ -5296,18 +5356,32 @@ revision 1183
 | fun (motive : List.{0} Char → Sort u_1) => fun (x : List.{0} Char) => fun (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 96)) rest)) => fun (h_2 : ∀ (x_1 : List.{0} Char), motive x_1) => @HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive x_1) x (fun (head : Char) => fun (tail : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char head tail)) (@Eq.{1} Char head (Char.ofNat (nat_lit 96))) (instDecidableEqChar head (Char.ofNat (nat_lit 96))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 96)) (fun (x_1 : Char) => motive (@List.cons.{0} Char x_1 tail)) (h_1 tail) head) (fun (x_1 : Not (@Eq.{1} Char head (Char.ofNat (nat_lit 96)))) => h_2 (@List.cons.{0} Char head tail))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x)) => h_2 x)
 | ```
 | 
-| ### HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1
+| ### HardToVarySpecification.Records.stepFence.match_1
 | 
-| A definition. It has the universe parameters u_1, u, in that order. Its type:
+| A definition. It has the universe parameter u_1. Its type:
 | 
 | ```lean
-| ∀ {α : Type u}, ∀ {motive : ∀ (t : List.{u} α), Sort u_1}, ∀ (t : List.{u} α), ∀ (cons : ∀ (head : α), ∀ (tail : List.{u} α), motive (@List.cons.{u} α head tail)), (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α t)), motive t) → motive t
+| ∀ (motive : Option.{0} Nat → Sort u_1), ∀ (x : Option.{0} Nat), ∀ (h_1 : ∀ (k : Nat), motive (@Option.some.{0} Nat k)), ∀ (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Nat)), motive x
 | ```
 | 
 | Its value:
 | 
 | ```lean
-| fun {α : Type u} => fun {motive : ∀ (t : List.{u} α), Sort u_1} => fun (t : List.{u} α) => fun (cons : ∀ (head : α), ∀ (tail : List.{u} α), motive (@List.cons.{u} α head tail)) => @List.rec.{u_1, u} α (fun (x : List.{u} α) => (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α (@List.nil.{u} α))), motive (@List.nil.{u} α)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (head : α) => fun (tail : List.{u} α) => fun (tail_ih : (∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α tail)), motive tail) → motive tail) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{u} α (@List.cons.{u} α head tail))), motive (@List.cons.{u} α head tail)) => cons head tail) t
+| fun (motive : Option.{0} Nat → Sort u_1) => fun (x : Option.{0} Nat) => fun (h_1 : ∀ (k : Nat), motive (@Option.some.{0} Nat k)) => fun (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Nat)) => @Option.casesOn.{u_1, 0} Nat (fun (x_1 : Option.{0} Nat) => motive x_1) x (h_2 Unit.unit) (fun (val : Nat) => h_1 val)
+| ```
+| 
+| ### HardToVarySpecification.Records.fenceOpen?
+| 
+| A definition. It has no universe parameter. Its type:
+| 
+| ```lean
+| ∀ (line : String), Option.{0} Nat
+| ```
+| 
+| Its value:
+| 
+| ```lean
+| fun (line : String) => have n : Nat := HardToVarySpecification.Records.leadingBackticks (String.toList line); have rest : List.{0} Char := @List.drop.{0} Char n (String.toList line); @ite.{1} (Option.{0} Nat) (And (@GE.ge.{0} Nat instLENat n (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Not (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96))))) (@instDecidableAnd (@GE.ge.{0} Nat instLENat n (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Not (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) n) (@instDecidableNot (@Membership.mem.{0, 0} Char (List.{0} Char) (@List.instMembership.{0} Char) rest (Char.ofNat (nat_lit 96))) (@List.instDecidableMemOfLawfulBEq.{0} Char (@instBEqOfDecidableEq.{0} Char instDecidableEqChar) (@instLawfulBEq.{0} Char instDecidableEqChar) (Char.ofNat (nat_lit 96)) rest))) (@Option.some.{0} Nat n) (@Option.none.{0} Nat)
 | ```
 | 
 | ### HardToVarySpecification.Records.isFenceClose
@@ -5335,7 +5409,7 @@ revision 1183
 | Its value:
 | 
 | ```lean
-| fun (k : Nat) => fun (line : String) => have n : Nat := HardToVarySpecification.Records.leadingBackticks (String.toList line); have rest : List.{0} Char := @List.drop.{0} Char n (String.toList line); Bool.and (@Decidable.decide (@GE.ge.{0} Nat instLENat n k) (Nat.decLe k n)) (Bool.not (@List.isEmpty.{0} Char rest))
+| fun (k : Nat) => fun (line : String) => have cs : List.{0} Char := String.toList line; have s : Nat := HardToVarySpecification.Records.leadingSpaces cs; have afterSpaces : List.{0} Char := @List.drop.{0} Char s cs; have n : Nat := HardToVarySpecification.Records.leadingBackticks afterSpaces; have rest : List.{0} Char := @List.drop.{0} Char n afterSpaces; Bool.and (Bool.and (@Decidable.decide (@LE.le.{0} Nat instLENat s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Nat.decLe s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))))) (@Decidable.decide (@GE.ge.{0} Nat instLENat n k) (Nat.decLe k n))) (Bool.or (@Decidable.decide (@GE.ge.{0} Nat instLENat s (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (Nat.decLe (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) s)) (Bool.not (@List.isEmpty.{0} Char rest)))
 | ```
 | 
 | ### HardToVarySpecification.Records.splitLines
@@ -5479,7 +5553,7 @@ revision 1183
 | Its value:
 | 
 | ```lean
-| fun (line : String) => HardToVarySpecification.Records.headingTitle?.match_1.{1} (fun (x : List.{0} Char) => Option.{0} String) (String.toList line) (fun (rest : List.{0} Char) => @Option.some.{0} String (String.ofList rest)) (fun (x : List.{0} Char) => @Option.none.{0} String)
+| fun (line : String) => have cs : List.{0} Char := String.toList line; have s : Nat := HardToVarySpecification.Records.leadingSpaces cs; @ite.{1} (Option.{0} String) (@LE.le.{0} Nat instLENat s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (Nat.decLe s (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3)))) (HardToVarySpecification.Records.headingTitle?.match_1.{1} (fun (x : List.{0} Char) => Option.{0} String) (@List.drop.{0} Char s cs) (fun (rest : List.{0} Char) => @ite.{1} (Option.{0} String) (@Eq.{1} Bool (@BEq.beq.{0} Nat (@instBEqOfDecidableEq.{0} Nat instDecidableEqNat) s (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) Bool.true) (instDecidableEqBool (@BEq.beq.{0} Nat (@instBEqOfDecidableEq.{0} Nat instDecidableEqNat) s (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) Bool.true) (@Option.some.{0} String (String.ofList rest)) (@Option.some.{0} String line)) (fun (tail : List.{0} Char) => @Option.some.{0} String line) (fun («_» : Unit) => @Option.some.{0} String line) (fun (x : List.{0} Char) => @Option.none.{0} String)) (@Option.none.{0} String)
 | ```
 | 
 | ### HardToVarySpecification.Records.headingTitle?.match_1
@@ -5487,13 +5561,13 @@ revision 1183
 | A definition. It has the universe parameter u_1. Its type:
 | 
 | ```lean
-| ∀ (motive : List.{0} Char → Sort u_1), ∀ (x : List.{0} Char), ∀ (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)))), ∀ (h_2 : ∀ (x_1 : List.{0} Char), motive x_1), motive x
+| ∀ (motive : List.{0} Char → Sort u_1), ∀ (x : List.{0} Char), ∀ (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)))), ∀ (h_2 : ∀ (tail : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 9)) tail)))), ∀ (h_3 : ∀ («_» : Unit), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.nil.{0} Char)))), ∀ (h_4 : ∀ (x_1 : List.{0} Char), motive x_1), motive x
 | ```
 | 
 | Its value:
 | 
 | ```lean
-| fun (motive : List.{0} Char → Sort u_1) => fun (x : List.{0} Char) => fun (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)))) => fun (h_2 : ∀ (x_1 : List.{0} Char), motive x_1) => @HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive x_1) x (fun (head : Char) => fun (tail : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char head tail)) (@Eq.{1} Char head (Char.ofNat (nat_lit 35))) (instDecidableEqChar head (Char.ofNat (nat_lit 35))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 35)) (fun (x_1 : Char) => motive (@List.cons.{0} Char x_1 tail)) (@HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) x_1)) tail (fun (x_1 : Char) => fun (x_2 : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_1 x_2))) (@Eq.{1} Char x_1 (Char.ofNat (nat_lit 35))) (instDecidableEqChar x_1 (Char.ofNat (nat_lit 35))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 35)) (fun (x_3 : Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_2))) (@HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_3 : List.{0} Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) x_3))) x_2 (fun (x_3 : Char) => fun (x_4 : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_4)))) (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 32))) (instDecidableEqChar x_3 (Char.ofNat (nat_lit 32))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 32)) (fun (x_5 : Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_5 x_4)))) (h_1 x_4) x_3) (fun (x_5 : Not (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 32)))) => h_2 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_4))))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x_2)) => h_2 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) x_2)))) x_1) (fun (x_3 : Not (@Eq.{1} Char x_1 (Char.ofNat (nat_lit 35)))) => h_2 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_1 x_2)))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char tail)) => h_2 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) tail))) head) (fun (x_1 : Not (@Eq.{1} Char head (Char.ofNat (nat_lit 35)))) => h_2 (@List.cons.{0} Char head tail))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x)) => h_2 x)
+| fun (motive : List.{0} Char → Sort u_1) => fun (x : List.{0} Char) => fun (h_1 : ∀ (rest : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 32)) rest)))) => fun (h_2 : ∀ (tail : List.{0} Char), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 9)) tail)))) => fun (h_3 : ∀ («_» : Unit), motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.nil.{0} Char)))) => fun (h_4 : ∀ (x_1 : List.{0} Char), motive x_1) => @HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive x_1) x (fun (head : Char) => fun (tail : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char head tail)) (@Eq.{1} Char head (Char.ofNat (nat_lit 35))) (instDecidableEqChar head (Char.ofNat (nat_lit 35))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 35)) (fun (x_1 : Char) => motive (@List.cons.{0} Char x_1 tail)) (@HardToVarySpecification.Records.stripTrailingCR._sparseCasesOn_1.{u_1, 0} Char (fun (x_1 : List.{0} Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) x_1)) tail (fun (x_1 : Char) => fun (x_2 : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_1 x_2))) (@Eq.{1} Char x_1 (Char.ofNat (nat_lit 35))) (instDecidableEqChar x_1 (Char.ofNat (nat_lit 35))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 35)) (fun (x_3 : Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_2))) (@List.casesOn.{u_1, 0} Char (fun (x_3 : List.{0} Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) x_3))) x_2 (h_3 Unit.unit) (fun (x_3 : Char) => fun (x_4 : List.{0} Char) => @dite.{u_1} (motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_4)))) (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 32))) (instDecidableEqChar x_3 (Char.ofNat (nat_lit 32))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 32)) (fun (x_5 : Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_5 x_4)))) (h_1 x_4) x_3) (fun (x_5 : Not (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 32)))) => @dite.{u_1} (motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_4)))) (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 9))) (instDecidableEqChar x_3 (Char.ofNat (nat_lit 9))) (@Eq.ndrec_symm.{u_1, 1} Char (Char.ofNat (nat_lit 9)) (fun (x_6 : Char) => motive (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_6 x_4)))) (h_2 x_4) x_3) (fun (x_6 : Not (@Eq.{1} Char x_3 (Char.ofNat (nat_lit 9)))) => h_4 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_3 x_4))))))) x_1) (fun (x_3 : Not (@Eq.{1} Char x_1 (Char.ofNat (nat_lit 35)))) => h_4 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) (@List.cons.{0} Char x_1 x_2)))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char tail)) => h_4 (@List.cons.{0} Char (Char.ofNat (nat_lit 35)) tail))) head) (fun (x_1 : Not (@Eq.{1} Char head (Char.ofNat (nat_lit 35)))) => h_4 (@List.cons.{0} Char head tail))) (fun (h : Nat.hasNotBit (nat_lit 2) (@List.ctorIdx.{0} Char x)) => h_4 x)
 | ```
 | 
 | ### HardToVarySpecification.Records.groupRawSectionsAux.match_3
@@ -5974,7 +6048,7 @@ project hard-to-vary
 id restatement-validateReport
 date 2026-12-12
 words 1
-| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch) and #24 (C0/DEL control character rejection)
+| Owner-confirmed contract (2026-12-08) hardened for #21 (fail-closed fence closer latch), #22 (fail-closed CommonMark tilde/indented fences and indented/tab ## headings), and #24 (C0/DEL control character rejection)
 by rbeauchamp
 as owner
 record HardToVarySpecification.Records.validateReportRecord
@@ -6009,7 +6083,7 @@ revision 1067
 | ```
 | 
 | - **Requires:** For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = "none", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections.
-| - **Rules out:** Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections.
+| - **Rules out:** Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections.
 | - **Still allows:** Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared.
 | - **Freedom O5 leaves:** Fixes acceptance uniquely on every report.
 | 
@@ -7095,7 +7169,7 @@ revision 1067
 | ```
 | 
 | - **Requires:** For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = "none", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections.
-| - **Rules out:** Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections.
+| - **Rules out:** Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections.
 | - **Still allows:** Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared.
 | - **Freedom O5 leaves:** Fixes acceptance uniquely on every report.
 | 
@@ -8868,7 +8942,7 @@ revision 1067
 | ```
 | 
 | - **Requires:** For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = "none", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections.
-| - **Rules out:** Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections.
+| - **Rules out:** Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections.
 | - **Still allows:** Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared.
 | - **Freedom O5 leaves:** Fixes acceptance uniquely on every report.
 | 
@@ -10651,7 +10725,7 @@ revision 1067
 | ```
 | 
 | - **Requires:** For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = "none", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections.
-| - **Rules out:** Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections.
+| - **Rules out:** Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections.
 | - **Still allows:** Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared.
 | - **Freedom O5 leaves:** Fixes acceptance uniquely on every report.
 | 
@@ -12458,7 +12532,7 @@ revision 1067
 | ```
 | 
 | - **Requires:** For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = "none", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections.
-| - **Rules out:** Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections.
+| - **Rules out:** Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of "none" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections.
 | - **Still allows:** Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared.
 | - **Freedom O5 leaves:** Fixes acceptance uniquely on every report.
 | 

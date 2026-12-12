@@ -101,7 +101,7 @@ def parseHeaderExplained : Explanation parseHeaderRecord where
   dom := []
   props :=
     [ { requires := "For every input and returned header, ok_valid_header requires ValidHeader input hdr: the input begins with a closed ```yaml ... ``` block whose lines are key-value pairs for the six required keys STATUS, MODE (FORMAL_PROOF or EMPIRICAL), EXECUTED, TOOLING, OBLIGATIONS_DISCHARGED, REPAIR_ROUNDS_USED plus optional EARLY_STOP (PROVED_IMPOSSIBLE or EXTERNAL_BLOCKER), with no duplicates, unknown keys, or malformed values, and with EXECUTED: false forcing TOOLING: none."
-        rulesOut := "Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values, or EXECUTED: false with non-none TOOLING."
+        rulesOut := "Accepting unclosed or missing fences, missing MODE or other required keys, duplicate or unknown keys, invalid EARLY_STOP tokens, malformed field values (including C0/DEL control characters in TOOLING), or EXECUTED: false with non-none TOOLING."
         allows := "Any total parser that accepts valid six-key (or seven-key with optional EARLY_STOP) fenced YAML headers and returns the exact parsed Header."
         freedom := "Fixes the returned Header uniquely whenever an input is accepted." }
     , { requires := "For every input and returned HeaderError, refusal_sound requires HeaderRefusal input err to witness an actual header defect matching the error constructor."
@@ -173,7 +173,7 @@ def parseSectionsExplained : Explanation parseSectionsRecord where
       freedom := "Fixes only the pure function signature." }
   dom := []
   props :=
-    [ { requires := "For every input and returned section list, ok_valid_sections requires ValidSections input secs: all backtick code fences close cleanly without trailing characters, every level-2 heading ## <Title> outside fences matches one of the eleven closed SectionKind titles (including Iteration Log) without duplicates, and every section body contains at least one non-whitespace character."
+    [ { requires := "For every input and returned section list, ok_valid_sections requires ValidSections input secs: all backtick code fences close cleanly without trailing characters or leading indentation (refusing tilde and indented fences), every level-2 heading ## <Title> outside fences (including indented or tab-separated ## lines) matches one of the eleven closed SectionKind titles (including Iteration Log) without duplicates, and every section body contains at least one printable non-whitespace character (excluding C0/DEL control characters)."
         rulesOut := "Accepting unclosed code fences, unrecognized ## headings outside fences, duplicate section kinds, or empty/whitespace-only section bodies."
         allows := "Any total parser that tracks backtick fences, ignores headings inside fences, and returns the exact ordered list of parsed sections."
         freedom := "Fixes the returned List Section uniquely whenever an input is accepted." }
@@ -182,7 +182,7 @@ def parseSectionsExplained : Explanation parseSectionsRecord where
         allows := "Any deterministic error choice when an invalid input has multiple simultaneous section defects."
         freedom := "When multiple SectionsRefusal causes hold on the same invalid input, any matching SectionsError constructor is permitted (SectionsFreedom)." } ]
   vocab :=
-    [ { requires := "ValidSections holds of (input, secs) iff rawSectionsOf input ends with finalFence = none, every raw section header maps via parseSectionKind? to the corresponding Section in secs with body equal to joinLines of its raw body lines, the section kinds are duplicate-free, and every section body has non-whitespace content."
+    [ { requires := "ValidSections holds of (input, secs) iff rawSectionsOf input ends with finalFence = FenceState.outside, every raw section header maps via parseSectionKind? to the corresponding Section in secs with body equal to joinLines of its raw body lines, the section kinds are duplicate-free, and every section body has non-whitespace content (excluding C0/DEL control characters)."
         rulesOut := "Unclosed fences (including fences with trailing spaces on closing fence lines), unrecognized headings, duplicate section kinds, or blank section bodies."
         allows := "Any input with balanced backtick fences and zero or more distinct, non-blank recognized ## sections."
         freedom := "Predicate defining exact section extraction and validity." }
@@ -274,7 +274,7 @@ def validateReportExplained : Explanation validateReportRecord where
   dom := []
   props :=
     [ { requires := "For every report accepted with Except.ok (), ok_valid_report requires ValidReport r: obligationsDischarged <= 5, repairRoundsUsed <= 3, ValidToolingString tooling, executed = false -> tooling = \"none\", status = verified -> executed = true ∧ ¬ IsNoneTooling tooling ∧ obligationsDischarged = 5 ∧ earlyStop = none, status = partial_ ∨ failed -> obligationsDischarged < 5, FORMAL_PROOF ∧ executed = true ∧ status ≠ verified -> repairRoundsUsed = 3 ∨ earlyStop.isSome, section kinds are duplicate-free, every section body has non-whitespace content, and every RequiredSection r.header k (including Iteration Log when repairRoundsUsed > 0 ∨ status ≠ verified) appears in r.sections."
-        rulesOut := "Accepting out-of-range counts, malformed tooling, unexecuted non-none tooling, VERIFIED with executed=false or any case variant of \"none\" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank sections, or missing required sections."
+        rulesOut := "Accepting out-of-range counts, malformed tooling (including C0/DEL control characters), unexecuted non-none tooling, VERIFIED with executed=false or any case variant of \"none\" tooling or <5 obligations or EARLY_STOP, PARTIAL/FAILED with 5 obligations, premature FORMAL_PROOF exits with <3 repair rounds and no EARLY_STOP, duplicate or blank/control-only sections, or missing required sections."
         allows := "Accepting every report satisfying ValidReport r, including FORMAL_PROOF PARTIAL/FAILED reports without Minimality, Local Rigidity, or Novel Reach sections once repair rounds are exhausted or EARLY_STOP is declared."
         freedom := "Fixes acceptance uniquely on every report." }
     , { requires := "For every report and returned ValidationError, refusal_sound requires ValidationRefusal r err to witness an actual validation violation matching the error constructor."

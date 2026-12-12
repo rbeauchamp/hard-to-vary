@@ -56,8 +56,16 @@ def HealthyHeaderInput (input : String) : Prop :=
        , "OBLIGATIONS_DISCHARGED: " ++ obVal
        , "REPAIR_ROUNDS_USED: " ++ repVal ] ++ earlyStopLine)
 
+def leadingSpacesChars : List Char → Nat
+  | ' ' :: rest => leadingSpacesChars rest + 1
+  | _ => 0
+
 def leadingBackticksChars : List Char → Nat
   | '`' :: rest => leadingBackticksChars rest + 1
+  | _ => 0
+
+def leadingTildesChars : List Char → Nat
+  | '~' :: rest => leadingTildesChars rest + 1
   | _ => 0
 
 def fenceOpenCount? (line : String) : Option Nat :=
@@ -65,18 +73,35 @@ def fenceOpenCount? (line : String) : Option Nat :=
   let rest := line.toList.drop n
   if n ≥ 3 ∧ '`' ∉ rest then some n else none
 
+def isDisallowedOutsideFenceLine (line : String) : Prop :=
+  let cs := line.toList
+  let s := leadingSpacesChars cs
+  let afterSpaces := cs.drop s
+  let t := leadingTildesChars afterSpaces
+  let b := leadingBackticksChars afterSpaces
+  let afterTicks := afterSpaces.drop b
+  s ≤ 3 ∧ (t ≥ 3 ∨ (s ≥ 1 ∧ b ≥ 3 ∧ '`' ∉ afterTicks))
+
 def isFenceCloseLine (k : Nat) (line : String) : Prop :=
   let n := leadingBackticksChars line.toList
   let rest := line.toList.drop n
   n ≥ k ∧ rest = []
 
 def isInvalidFenceCloseLine (k : Nat) (line : String) : Prop :=
-  let n := leadingBackticksChars line.toList
-  let rest := line.toList.drop n
-  n ≥ k ∧ rest ≠ []
+  let cs := line.toList
+  let s := leadingSpacesChars cs
+  let afterSpaces := cs.drop s
+  let n := leadingBackticksChars afterSpaces
+  let rest := afterSpaces.drop n
+  s ≤ 3 ∧ n ≥ k ∧ (s ≥ 1 ∨ rest ≠ [])
 
 def isHeadingLine (line : String) : Prop :=
-  ∃ rest, line.toList = '#' :: '#' :: ' ' :: rest
+  let cs := line.toList
+  let s := leadingSpacesChars cs
+  s ≤ 3 ∧
+    ((∃ rest, cs.drop s = '#' :: '#' :: ' ' :: rest) ∨
+     (∃ rest, cs.drop s = '#' :: '#' :: '\t' :: rest) ∨
+     cs.drop s = ['#', '#'])
 
 def knownSectionTitle (title : String) : Prop :=
   title ∈
@@ -96,6 +121,7 @@ inductive BalancedBody : List String → Prop where
   | nil : BalancedBody []
   | plain {line rest} :
       fenceOpenCount? line = none →
+      ¬ isDisallowedOutsideFenceLine line →
       ¬ isHeadingLine line →
       BalancedBody rest →
       BalancedBody (line :: rest)

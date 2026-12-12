@@ -58,8 +58,14 @@ def formatHeaderError : HeaderError → String
   | .invalidEarlyStop value => s!"header: invalid EARLY_STOP '{value}' (expected PROVED_IMPOSSIBLE or EXTERNAL_BLOCKER)"
 
 def formatSectionsError : SectionsError → String
-  | .unclosedCodeFence => "sections: unclosed backtick code fence"
-  | .unknownHeading heading => s!"sections: unrecognized section heading '## {heading}'"
+  | .unclosedCodeFence => "sections: unclosed or malformed code fence"
+  | .unknownHeading heading =>
+      let trimmed := String.ofList (heading.toList.dropWhile (· == ' '))
+      if trimmed.startsWith "##" &&
+          (heading.startsWith " " || heading == "##" || heading.startsWith "##\t") then
+        s!"sections: unrecognized section heading '{heading}'"
+      else
+        s!"sections: unrecognized section heading '## {heading}'"
   | .duplicateSection kind => s!"sections: duplicate section '## {formatSectionKind kind}'"
   | .emptySectionBody kind => s!"sections: empty body in section '## {formatSectionKind kind}'"
 
@@ -450,12 +456,13 @@ theorem noLineBreak_append {a b : String} (ha : NoLineBreak a) (hb : NoLineBreak
 
 def startsPlainChar (s : String) : Bool :=
   match s.toList with
-  | c :: _ => c != '`' && c != '#' && !c.isWhitespace && !HardToVary.Header.isControlChar c
+  | c :: _ => c != '`' && c != '~' && c != '#' && !c.isWhitespace && !HardToVary.Header.isControlChar c
   | [] => false
 
 def PlainBodyLine (s : String) : Prop :=
   NoLineBreak s ∧
     HardToVary.Sections.fenceOpen? s = none ∧
+    HardToVary.Sections.isDisallowedOutsideFence s = false ∧
     HardToVary.Sections.headingTitle? s = none ∧
     HardToVary.Sections.hasNonWhitespace s = true
 
@@ -466,29 +473,50 @@ theorem plainBodyLine_of_noLineBreak_start {s : String} (hnl : NoLineBreak s)
   | nil => simp [h] at hstart
   | cons c cs =>
     rw [h] at hstart
-    have ⟨⟨⟨hbt, hhash⟩, hws⟩, hctrl⟩ :
-        ((c ≠ '`' ∧ c ≠ '#') ∧ !c.isWhitespace = true) ∧ !HardToVary.Header.isControlChar c = true := by
+    have ⟨⟨⟨⟨hbt, htilde⟩, hhash⟩, hws⟩, hctrl⟩ :
+        (((c ≠ '`' ∧ c ≠ '~') ∧ c ≠ '#') ∧ !c.isWhitespace = true) ∧
+          !HardToVary.Header.isControlChar c = true := by
       simpa [Bool.and_eq_true, bne_iff_ne] using hstart
-    refine ⟨hnl, ?_, ?_, ?_⟩
+    have hwsF : c.isWhitespace = false := by
+      cases hc : c.isWhitespace
+      · rfl
+      · rw [hc] at hws; cases hws
+    have hspNe : c ≠ ' ' := by
+      intro hsp
+      subst hsp
+      simp at hwsF
+    have hsp0 : HardToVary.Sections.leadingSpaces (c :: cs) = 0 := by
+      unfold HardToVary.Sections.leadingSpaces
+      split <;> rename_i heq
+      · exact absurd (List.cons.inj heq).1 hspNe
+      · rfl
+    have hbt0 : HardToVary.Sections.leadingBackticks (c :: cs) = 0 := by
+      unfold HardToVary.Sections.leadingBackticks
+      split <;> rename_i heq
+      · exact absurd (List.cons.inj heq).1 hbt
+      · rfl
+    have htl0 : HardToVary.Sections.leadingTildes (c :: cs) = 0 := by
+      unfold HardToVary.Sections.leadingTildes
+      split <;> rename_i heq
+      · exact absurd (List.cons.inj heq).1 htilde
+      · rfl
+    refine ⟨hnl, ?_, ?_, ?_, ?_⟩
     · unfold HardToVary.Sections.fenceOpen?
       rw [h]
-      have hlead : HardToVary.Sections.leadingBackticks (c :: cs) = 0 := by
-        unfold HardToVary.Sections.leadingBackticks
-        split <;> rename_i heq
-        · exact absurd (List.cons.inj heq).1 hbt
-        · rfl
-      simp [hlead]
+      simp [hbt0]
+    · unfold HardToVary.Sections.isDisallowedOutsideFence
+      rw [h]
+      simp [hsp0, htl0]
     · unfold HardToVary.Sections.headingTitle?
       rw [h]
+      simp only [hsp0, Nat.zero_le, ↓reduceIte, List.drop_zero]
       split <;> rename_i heq
+      · exact absurd (List.cons.inj heq).1 hhash
+      · exact absurd (List.cons.inj heq).1 hhash
       · exact absurd (List.cons.inj heq).1 hhash
       · rfl
     · unfold HardToVary.Sections.hasNonWhitespace
       rw [h]
-      have hwsF : c.isWhitespace = false := by
-        cases hc : c.isWhitespace
-        · rfl
-        · rw [hc] at hws; cases hws
       have hctrlF : HardToVary.Header.isControlChar c = false := by
         cases hc : HardToVary.Header.isControlChar c
         · rfl
@@ -516,9 +544,13 @@ theorem headingLine_fenceOpen (k : SectionKind) :
     HardToVary.Sections.fenceOpen? ("## " ++ formatSectionKind k) = none := by
   cases k <;> decide
 
+theorem headingLine_disallowedOutsideFence (k : SectionKind) :
+    HardToVary.Sections.isDisallowedOutsideFence ("## " ++ formatSectionKind k) = false := by
+  cases k <;> decide
+
 theorem headingLine_title (k : SectionKind) :
     HardToVary.Sections.headingTitle? ("## " ++ formatSectionKind k) = some (formatSectionKind k) := by
-  cases k <;> rfl
+  cases k <;> decide
 
 theorem hasNonWhitespace_joinLines_pair {b : String}
     (hb : HardToVary.Sections.hasNonWhitespace b = true) :
@@ -608,12 +640,15 @@ theorem annotateFences_renderTemplateSections (secs : List (SectionKind × Strin
     cases rest with
     | nil =>
       simp [renderTemplateSections, HardToVary.Sections.annotateFences,
-        HardToVary.Sections.stepFence, headingLine_fenceOpen, hpb.2.1]
+        HardToVary.Sections.stepFence, headingLine_fenceOpen, headingLine_disallowedOutsideFence,
+        hpb.2.1, hpb.2.2.1]
     | cons q tail =>
       have hblank : HardToVary.Sections.fenceOpen? "" = none := rfl
+      have hblankDis : HardToVary.Sections.isDisallowedOutsideFence "" = false := by decide
       have hih := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
       simp [renderTemplateSections, HardToVary.Sections.annotateFences,
-        HardToVary.Sections.stepFence, headingLine_fenceOpen, hpb.2.1, hblank, hih]
+        HardToVary.Sections.stepFence, headingLine_fenceOpen, headingLine_disallowedOutsideFence,
+        hpb.2.1, hpb.2.2.1, hblank, hblankDis, hih]
 
 theorem groupRawSectionsAux_renderTemplateSections
     (cur : Option (String × List String)) (secs : List (SectionKind × String))
@@ -631,13 +666,13 @@ theorem groupRawSectionsAux_renderTemplateSections
     cases rest with
     | nil =>
       cases cur <;> simp [renderTemplateSections, expectedRawSections,
-        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.1]
+        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.2.1]
     | cons q tail =>
-      have hblank : HardToVary.Sections.headingTitle? "" = none := rfl
+      have hblank : HardToVary.Sections.headingTitle? "" = none := by decide
       have hih := ih (some (formatSectionKind k, ["", body]))
         (fun x hx => h x (List.mem_cons_of_mem _ hx))
       cases cur <;> simp [renderTemplateSections, expectedRawSections,
-        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.1, hblank, hih]
+        HardToVary.Sections.groupRawSectionsAux, headingLine_title, hpb.2.2.2.1, hblank, hih]
 
 theorem decodeRawSections_expectedRawSections (secs : List (SectionKind × String)) :
     HardToVary.Sections.decodeRawSections (expectedRawSections secs) =
@@ -676,10 +711,10 @@ theorem checkNonEmptyBodies_expectedTemplateSections (secs : List (SectionKind �
     cases rest with
     | nil =>
       simp [expectedTemplateSections, HardToVary.Sections.checkNonEmptyBodies,
-        HardToVary.Sections.joinLines, hpb.2.2.2]
+        HardToVary.Sections.joinLines, hpb.2.2.2.2]
     | cons q tail =>
       simp [expectedTemplateSections, HardToVary.Sections.checkNonEmptyBodies,
-        hasNonWhitespace_joinLines_pair hpb.2.2.2,
+        hasNonWhitespace_joinLines_pair hpb.2.2.2.2,
         ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
 theorem checkSectionBodies_expectedTemplateSections (secs : List (SectionKind × String))
@@ -693,10 +728,10 @@ theorem checkSectionBodies_expectedTemplateSections (secs : List (SectionKind ×
     cases rest with
     | nil =>
       simp [expectedTemplateSections, HardToVary.Validate.checkSectionBodies,
-        HardToVary.Sections.joinLines, hpb.2.2.2]
+        HardToVary.Sections.joinLines, hpb.2.2.2.2]
     | cons q tail =>
       simp [expectedTemplateSections, HardToVary.Validate.checkSectionBodies,
-        hasNonWhitespace_joinLines_pair hpb.2.2.2,
+        hasNonWhitespace_joinLines_pair hpb.2.2.2.2,
         ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
 theorem formalProofTemplateSections_plain :

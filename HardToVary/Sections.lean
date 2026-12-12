@@ -23,8 +23,16 @@ inductive FenceState where
   | invalid
   deriving @[expose] DecidableEq, @[expose] Repr
 
+def leadingSpaces : List Char → Nat
+  | ' ' :: rest => leadingSpaces rest + 1
+  | _ => 0
+
 def leadingBackticks : List Char → Nat
   | '`' :: rest => leadingBackticks rest + 1
+  | _ => 0
+
+def leadingTildes : List Char → Nat
+  | '~' :: rest => leadingTildes rest + 1
   | _ => 0
 
 def fenceOpen? (line : String) : Option Nat :=
@@ -32,22 +40,40 @@ def fenceOpen? (line : String) : Option Nat :=
   let rest := line.toList.drop n
   if n ≥ 3 && !rest.contains '`' then some n else none
 
+def isDisallowedOutsideFence (line : String) : Bool :=
+  let cs := line.toList
+  let s := leadingSpaces cs
+  let afterSpaces := cs.drop s
+  if s ≤ 3 then
+    let t := leadingTildes afterSpaces
+    let b := leadingBackticks afterSpaces
+    let afterTicks := afterSpaces.drop b
+    t ≥ 3 || (s ≥ 1 && b ≥ 3 && !afterTicks.contains '`')
+  else
+    false
+
 def isFenceClose (k : Nat) (line : String) : Bool :=
   let n := leadingBackticks line.toList
   let rest := line.toList.drop n
   n ≥ k && rest.isEmpty
 
 def isInvalidFenceClose (k : Nat) (line : String) : Bool :=
-  let n := leadingBackticks line.toList
-  let rest := line.toList.drop n
-  n ≥ k && !rest.isEmpty
+  let cs := line.toList
+  let s := leadingSpaces cs
+  let afterSpaces := cs.drop s
+  let n := leadingBackticks afterSpaces
+  let rest := afterSpaces.drop n
+  s ≤ 3 && n ≥ k && (s ≥ 1 || !rest.isEmpty)
 
 def stepFence (state : FenceState) (line : String) : FenceState :=
   match state with
   | .outside =>
-      match fenceOpen? line with
-      | some k => .inside k
-      | none => .outside
+      if isDisallowedOutsideFence line then
+        .invalid
+      else
+        match fenceOpen? line with
+        | some k => .inside k
+        | none => .outside
   | .inside k =>
       if isFenceClose k line then
         .outside
@@ -58,9 +84,17 @@ def stepFence (state : FenceState) (line : String) : FenceState :=
   | .invalid => .invalid
 
 def headingTitle? (line : String) : Option String :=
-  match line.toList with
-  | '#' :: '#' :: ' ' :: rest => some (String.ofList rest)
-  | _ => none
+  let cs := line.toList
+  let s := leadingSpaces cs
+  if s ≤ 3 then
+    match cs.drop s with
+    | '#' :: '#' :: ' ' :: rest =>
+        if s == 0 then some (String.ofList rest) else some line
+    | '#' :: '#' :: '\t' :: _ => some line
+    | ['#', '#'] => some line
+    | _ => none
+  else
+    none
 
 def parseSectionKind? : String → Option SectionKind
   | "Framework" => some .framework
