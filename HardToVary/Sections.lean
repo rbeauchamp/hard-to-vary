@@ -15,7 +15,13 @@ def joinLines : List String → String
   | line :: rest => line ++ "\n" ++ joinLines rest
 
 def hasNonWhitespace (s : String) : Bool :=
-  s.toList.any (fun c => !c.isWhitespace)
+  s.toList.any (fun c => !c.isWhitespace && !HardToVary.Header.isControlChar c)
+
+inductive FenceState where
+  | outside
+  | inside (ticks : Nat)
+  | invalid
+  deriving @[expose] DecidableEq, @[expose] Repr
 
 def leadingBackticks : List Char → Nat
   | '`' :: rest => leadingBackticks rest + 1
@@ -31,10 +37,25 @@ def isFenceClose (k : Nat) (line : String) : Bool :=
   let rest := line.toList.drop n
   n ≥ k && rest.isEmpty
 
-def stepFence (fence? : Option Nat) (line : String) : Option Nat :=
-  match fence? with
-  | none => fenceOpen? line
-  | some k => if isFenceClose k line then none else some k
+def isInvalidFenceClose (k : Nat) (line : String) : Bool :=
+  let n := leadingBackticks line.toList
+  let rest := line.toList.drop n
+  n ≥ k && !rest.isEmpty
+
+def stepFence (state : FenceState) (line : String) : FenceState :=
+  match state with
+  | .outside =>
+      match fenceOpen? line with
+      | some k => .inside k
+      | none => .outside
+  | .inside k =>
+      if isFenceClose k line then
+        .outside
+      else if isInvalidFenceClose k line then
+        .invalid
+      else
+        .inside k
+  | .invalid => .invalid
 
 def headingTitle? (line : String) : Option String :=
   match line.toList with
@@ -55,19 +76,19 @@ def parseSectionKind? : String → Option SectionKind
   | "Iteration Log" => some .iterationLog
   | _ => none
 
-def annotateFences : Option Nat → List String → List (Option Nat × String) × Option Nat
-  | fence?, [] => ([], fence?)
-  | fence?, line :: rest =>
-      let (tail, finalFence) := annotateFences (stepFence fence? line) rest
-      ((fence?, line) :: tail, finalFence)
+def annotateFences : FenceState → List String → List (FenceState × String) × FenceState
+  | state, [] => ([], state)
+  | state, line :: rest =>
+      let (tail, finalFence) := annotateFences (stepFence state line) rest
+      ((state, line) :: tail, finalFence)
 
 def groupRawSectionsAux (current : Option (String × List String)) :
-    List (Option Nat × String) → List (String × List String)
+    List (FenceState × String) → List (String × List String)
   | [] =>
       match current with
       | none => []
       | some (title, revBody) => [(title, revBody.reverse)]
-  | (none, line) :: rest =>
+  | (.outside, line) :: rest =>
       match headingTitle? line with
       | some title =>
           let done := match current with
@@ -77,7 +98,10 @@ def groupRawSectionsAux (current : Option (String × List String)) :
       | none =>
           let nextCur := current.map fun (t, rb) => (t, line :: rb)
           groupRawSectionsAux nextCur rest
-  | (some _, line) :: rest =>
+  | (.inside _, line) :: rest =>
+      let nextCur := current.map fun (t, rb) => (t, line :: rb)
+      groupRawSectionsAux nextCur rest
+  | (.invalid, line) :: rest =>
       let nextCur := current.map fun (t, rb) => (t, line :: rb)
       groupRawSectionsAux nextCur rest
 
@@ -109,8 +133,8 @@ def checkNonEmptyBodies : List Section → Except SectionsError Unit
         .error (.emptySectionBody s.kind)
 
 @[noinline] def parseSections (input : String) : Except SectionsError (List Section) :=
-  let (annotated, finalFence) := annotateFences none (HardToVary.Header.splitLines input)
-  if finalFence.isSome then
+  let (annotated, finalFence) := annotateFences .outside (HardToVary.Header.splitLines input)
+  if finalFence != .outside then
     .error .unclosedCodeFence
   else
     let raw := groupRawSectionsAux none annotated

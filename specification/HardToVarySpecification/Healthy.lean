@@ -27,11 +27,11 @@ def joinLines : List String → String
   | x :: rest => x ++ "\n" ++ joinLines rest
 
 def hasNonWhitespace (s : String) : Prop :=
-  ∃ c ∈ s.toList, c.isWhitespace = false
+  ∃ c ∈ s.toList, c.isWhitespace = false ∧ 32 ≤ c.toNat ∧ c.toNat ≠ 127
 
 def isSingleLineTooling (s : String) : Prop :=
   s ≠ "" ∧
-    (∀ c ∈ s.toList, c ≠ '\n' ∧ c ≠ '\r' ∧ c ≠ '\x00') ∧
+    (∀ c ∈ s.toList, 32 ≤ c.toNat ∧ c.toNat ≠ 127) ∧
     (s.toList.head?.map Char.isWhitespace) ≠ some true ∧
     (s.toList.getLast?.map Char.isWhitespace) ≠ some true
 
@@ -70,6 +70,11 @@ def isFenceCloseLine (k : Nat) (line : String) : Prop :=
   let rest := line.toList.drop n
   n ≥ k ∧ rest = []
 
+def isInvalidFenceCloseLine (k : Nat) (line : String) : Prop :=
+  let n := leadingBackticksChars line.toList
+  let rest := line.toList.drop n
+  n ≥ k ∧ rest ≠ []
+
 def isHeadingLine (line : String) : Prop :=
   ∃ rest, line.toList = '#' :: '#' :: ' ' :: rest
 
@@ -96,7 +101,7 @@ inductive BalancedBody : List String → Prop where
       BalancedBody (line :: rest)
   | fenced {openLine inner closeLine rest k} :
       fenceOpenCount? openLine = some k →
-      (∀ l ∈ inner, ¬ isFenceCloseLine k l) →
+      (∀ l ∈ inner, ¬ isFenceCloseLine k l ∧ ¬ isInvalidFenceCloseLine k l) →
       isFenceCloseLine k closeLine →
       BalancedBody rest →
       BalancedBody (openLine :: inner ++ closeLine :: rest)

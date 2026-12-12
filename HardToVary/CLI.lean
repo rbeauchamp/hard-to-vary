@@ -450,7 +450,7 @@ theorem noLineBreak_append {a b : String} (ha : NoLineBreak a) (hb : NoLineBreak
 
 def startsPlainChar (s : String) : Bool :=
   match s.toList with
-  | c :: _ => c != '`' && c != '#' && !c.isWhitespace
+  | c :: _ => c != '`' && c != '#' && !c.isWhitespace && !HardToVary.Header.isControlChar c
   | [] => false
 
 def PlainBodyLine (s : String) : Prop :=
@@ -466,7 +466,8 @@ theorem plainBodyLine_of_noLineBreak_start {s : String} (hnl : NoLineBreak s)
   | nil => simp [h] at hstart
   | cons c cs =>
     rw [h] at hstart
-    have ⟨⟨hbt, hhash⟩, hws⟩ : (c ≠ '`' ∧ c ≠ '#') ∧ !c.isWhitespace = true := by
+    have ⟨⟨⟨hbt, hhash⟩, hws⟩, hctrl⟩ :
+        ((c ≠ '`' ∧ c ≠ '#') ∧ !c.isWhitespace = true) ∧ !HardToVary.Header.isControlChar c = true := by
       simpa [Bool.and_eq_true, bne_iff_ne] using hstart
     refine ⟨hnl, ?_, ?_, ?_⟩
     · unfold HardToVary.Sections.fenceOpen?
@@ -488,7 +489,11 @@ theorem plainBodyLine_of_noLineBreak_start {s : String} (hnl : NoLineBreak s)
         cases hc : c.isWhitespace
         · rfl
         · rw [hc] at hws; cases hws
-      simp [hwsF]
+      have hctrlF : HardToVary.Header.isControlChar c = false := by
+        cases hc : HardToVary.Header.isControlChar c
+        · rfl
+        · rw [hc] at hctrl; cases hctrl
+      simp [hwsF, hctrlF]
 
 theorem startsPlainChar_append_right {a b : String} (ha : startsPlainChar a = true) :
     startsPlainChar (a ++ b) = true := by
@@ -522,34 +527,37 @@ theorem hasNonWhitespace_joinLines_pair {b : String}
   unfold HardToVary.Sections.joinLines
   simp [String.toList_append, List.any_append, hb]
 
-theorem annotateFences_append (fence? : Option Nat) (xs ys : List String) :
-    HardToVary.Sections.annotateFences fence? (xs ++ ys) =
-      let ax := HardToVary.Sections.annotateFences fence? xs
+theorem annotateFences_append (state : HardToVary.Sections.FenceState) (xs ys : List String) :
+    HardToVary.Sections.annotateFences state (xs ++ ys) =
+      let ax := HardToVary.Sections.annotateFences state xs
       let ay := HardToVary.Sections.annotateFences ax.2 ys
       (ax.1 ++ ay.1, ay.2) := by
-  induction xs generalizing fence? with
+  induction xs generalizing state with
   | nil => simp [HardToVary.Sections.annotateFences]
   | cons x rest ih =>
     simp [HardToVary.Sections.annotateFences, ih]
 
-theorem groupRawSectionsAux_none_skip (xs ys : List (Option Nat × String))
-    (h : ∀ p ∈ xs, p.1.isSome = true ∨ HardToVary.Sections.headingTitle? p.2 = none) :
+theorem groupRawSectionsAux_none_skip (xs ys : List (HardToVary.Sections.FenceState × String))
+    (h : ∀ p ∈ xs, p.1 ≠ .outside ∨ HardToVary.Sections.headingTitle? p.2 = none) :
     HardToVary.Sections.groupRawSectionsAux none (xs ++ ys) =
       HardToVary.Sections.groupRawSectionsAux none ys := by
   induction xs with
   | nil => rfl
   | cons p rest ih =>
-    rcases p with ⟨f?, line⟩
-    have hp := h (f?, line) List.mem_cons_self
-    have hrest : ∀ q ∈ rest, q.1.isSome = true ∨ HardToVary.Sections.headingTitle? q.2 = none :=
+    rcases p with ⟨st, line⟩
+    have hp := h (st, line) List.mem_cons_self
+    have hrest : ∀ q ∈ rest, q.1 ≠ .outside ∨ HardToVary.Sections.headingTitle? q.2 = none :=
       fun q hq => h q (List.mem_cons_of_mem _ hq)
-    cases f? with
-    | some k =>
+    cases st with
+    | inside k =>
       simp only [List.cons_append, HardToVary.Sections.groupRawSectionsAux, Option.map_none]
       exact ih hrest
-    | none =>
-      rcases hp with hsome | hnone
-      · simp at hsome
+    | invalid =>
+      simp only [List.cons_append, HardToVary.Sections.groupRawSectionsAux, Option.map_none]
+      exact ih hrest
+    | outside =>
+      rcases hp with hne | hnone
+      · exact absurd rfl hne
       · simp only [List.cons_append, HardToVary.Sections.groupRawSectionsAux, hnone, Option.map_none]
         exact ih hrest
 
@@ -590,8 +598,8 @@ theorem renderTemplateSections_noLineBreak (secs : List (SectionKind × String))
 
 theorem annotateFences_renderTemplateSections (secs : List (SectionKind × String))
     (h : ∀ p ∈ secs, PlainBodyLine p.2) :
-    HardToVary.Sections.annotateFences none (renderTemplateSections secs) =
-      ((renderTemplateSections secs).map (none, ·), none) := by
+    HardToVary.Sections.annotateFences .outside (renderTemplateSections secs) =
+      ((renderTemplateSections secs).map (.outside, ·), .outside) := by
   induction secs with
   | nil => rfl
   | cons p rest ih =>
@@ -610,7 +618,7 @@ theorem annotateFences_renderTemplateSections (secs : List (SectionKind × Strin
 theorem groupRawSectionsAux_renderTemplateSections
     (cur : Option (String × List String)) (secs : List (SectionKind × String))
     (h : ∀ p ∈ secs, PlainBodyLine p.2) :
-    HardToVary.Sections.groupRawSectionsAux cur ((renderTemplateSections secs).map (none, ·)) =
+    HardToVary.Sections.groupRawSectionsAux cur ((renderTemplateSections secs).map (.outside, ·)) =
       (match cur with | none => [] | some (t, rb) => [(t, rb.reverse)]) ++
         expectedRawSections secs := by
   induction secs generalizing cur with
@@ -773,9 +781,9 @@ theorem empiricalTemplate_includes_localRigidity :
 theorem parseSections_template (headerLines : List String) (secs : List (SectionKind × String))
     (hheadClean : ∀ s ∈ headerLines, NoLineBreak s)
     (hheadNe : headerLines ≠ [])
-    (hheadFence : (HardToVary.Sections.annotateFences none (headerLines ++ [""])).2 = none)
-    (hheadSkip : ∀ p ∈ (HardToVary.Sections.annotateFences none (headerLines ++ [""])).1,
-      p.1.isSome = true ∨ HardToVary.Sections.headingTitle? p.2 = none)
+    (hheadFence : (HardToVary.Sections.annotateFences .outside (headerLines ++ [""])).2 = .outside)
+    (hheadSkip : ∀ p ∈ (HardToVary.Sections.annotateFences .outside (headerLines ++ [""])).1,
+      p.1 ≠ .outside ∨ HardToVary.Sections.headingTitle? p.2 = none)
     (hsecsPlain : ∀ p ∈ secs, PlainBodyLine p.2)
     (hnodup : HardToVary.Sections.checkNoDuplicateKinds (secs.map Prod.fst) (secs.map Prod.fst) = .ok ()) :
     HardToVary.Sections.parseSections
@@ -801,7 +809,7 @@ theorem parseSections_template (headerLines : List String) (secs : List (Section
   rw [hsplit, annotateFences_append]
   dsimp only
   rw [hheadFence, annotateFences_renderTemplateSections secs hsecsPlain]
-  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   rw [groupRawSectionsAux_none_skip _ _ hheadSkip,
     groupRawSectionsAux_renderTemplateSections none secs hsecsPlain]
   simp only [List.nil_append, decodeRawSections_expectedRawSections,
@@ -977,7 +985,7 @@ theorem parseHeader_of_template (input modeStr : String) (md : Mode) (tail : Lis
         [ ("STATUS", "PARTIAL"), ("MODE", modeStr), ("EXECUTED", "false"),
           ("TOOLING", "none"), ("OBLIGATIONS_DISCHARGED", "0/5"), ("REPAIR_ROUNDS_USED", "0/3") ]
         "EARLY_STOP" = none := rfl
-  have htool : HardToVary.Header.isValidToolingString "none" = true := rfl
+  have htool : HardToVary.Header.isValidToolingString "none" = true := by decide
   simp only [templateHeaderLines, List.cons_append, List.nil_append, hclose,
     parseBodyPairs_template, hcheckAllowed, List.map_cons, List.map_nil, hcheckDup,
     hlStatus, hlMode, hlExec, hlTool, hlOb, hlRep, hlEs,
@@ -1048,7 +1056,7 @@ theorem formalProofTemplate_valid :
         sections := expectedTemplateSections formalProofTemplateSections } = .ok () :=
     validateReport_of_template formalProofTemplateHeader formalProofTemplateSections
       formalProofTemplateSections_plain
-      (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (by decide) (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl
   exact auditReport_of_parts formalProofTemplate formalProofTemplateHeader
     (expectedTemplateSections formalProofTemplateSections) hhdr hsecs hval
 
@@ -1085,7 +1093,7 @@ theorem empiricalTemplate_valid :
         sections := expectedTemplateSections empiricalTemplateSections } = .ok () :=
     validateReport_of_template empiricalTemplateHeader empiricalTemplateSections
       empiricalTemplateSections_plain
-      (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (by decide) (by decide) (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl
   exact auditReport_of_parts empiricalTemplate empiricalTemplateHeader
     (expectedTemplateSections empiricalTemplateSections) hhdr hsecs hval
 
