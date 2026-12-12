@@ -28,7 +28,8 @@ def implModules : List Name :=
 
 def cliModules : List Name :=
   [ `HardToVary.History
-  , `HardToVary.CLI ]
+  , `HardToVary.CLI
+  , `HardToVary.Main ]
 
 def hasMatchComponent : Name → Bool
   | .anonymous => false
@@ -239,7 +240,7 @@ def checkCliAxioms : CoreM Nat := do
     let mut modCount := 0
     for ci in modData.constants do
       match ci with
-      | .thmInfo _ =>
+      | .defnInfo _ | .thmInfo _ =>
         checkConstantAxioms ci.name
         modCount := modCount + 1
       | .axiomInfo _ =>
@@ -248,7 +249,7 @@ def checkCliAxioms : CoreM Nat := do
         throwError "disallowed opaque declaration {ci.name} in {modName}"
       | _ => pure ()
     if modCount == 0 then
-      throwError "discovered zero theorem axiom targets in {modName}"
+      throwError "discovered zero axiom targets in {modName}"
     audited := audited + modCount
   pure audited
 
@@ -307,6 +308,7 @@ public unsafe def main (args : List String) : IO Unit := do
      , { module := `HardToVary.Validate, importAll := true }
      , { module := `HardToVary.History, importAll := true }
      , { module := `HardToVary.CLI, importAll := true }
+     , { module := `HardToVary.Main, importAll := true }
      , { module := `HardToVarySpecification, importAll := true } ]
   let env ← importModules mods {} (loadExts := true)
   let ctx : Core.Context := { fileName := "<check>", fileMap := default }
@@ -358,4 +360,4 @@ public unsafe def main (args : List String) : IO Unit := do
     pure (impl.length, auditTargets.length, axCount, cliAxCount, confirmed.counted.length,
       implemented.implementations.length, required.theorems.length, executed.reached.length)
     : Meta.MetaM (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env := env }
-  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} confirmed_answers={confCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount} cli_theorems_checked={cliAxCount}"
+  IO.println s!"check ok: records={recordNames.length} impl_excluded={implCountDecls} code_audited={auditCount} confirmed_answers={confCount} implemented={implCount} required_theorems={reqCount} executed={execCount} axiom_checked={axCount} cli_decls_checked={cliAxCount}"

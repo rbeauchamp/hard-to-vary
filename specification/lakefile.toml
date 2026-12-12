@@ -33,5 +33,5 @@ name = "HardToVarySpecification"
 [[lean_exe]]
 name = "spec-check"
 root = "tools.check"
-needs = ["@hard-to-vary/HardToVaryCLI"]
+needs = ["@hard-to-vary/HardToVaryCLI", "@hard-to-vary/hard-to-vary"]
 supportInterpreter = true
