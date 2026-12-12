@@ -11,4 +11,3 @@ public import HardToVarySpecification.Deliverables
 public import HardToVarySpecification.Implementations
 public import HardToVarySpecification.Execution
 public import HardToVarySpecification.Required
-public import HardToVarySpecification.OwnersLog
