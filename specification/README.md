@@ -43,5 +43,5 @@ lake build --wfail hard-to-vary
 
 ## Additional Records
 
-- [confirmation.md](confirmation.md): Owner confirmation record (`2026-12-08`), Fork 1/2 decisions, and bounded-iteration anti-quitting amendment.
+- [confirmation.md](confirmation.md): Verbatim owner confirmation record (`2026-12-08`), Fork 1/2 decisions, bounded-iteration anti-quitting amendment, and `2026-12-12` `OwnersLog` retirement record (`#29`).
 - [comparison-notes.md](comparison-notes.md): Independent Step 3 blind second-model integration and bidirectional separation theorems.
