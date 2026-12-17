@@ -663,6 +663,83 @@ theorem takeWhile_append_of_all {α : Type} (p : α → Bool) (xs ys : List α)
     simp only [List.cons_append, List.takeWhile_cons, h x List.mem_cons_self, ↓reduceIte]
     exact congrArg (x :: ·) (ih (fun y hy => h y (List.mem_cons_of_mem _ hy)))
 
+theorem dropWhile_eq_nil_imp {α : Type} (p : α → Bool) (xs : List α)
+    (h : xs.dropWhile p = []) :
+    ∀ x ∈ xs, p x = true := by
+  induction xs with
+  | nil => intro x hx; cases hx
+  | cons a as ih =>
+    simp only [List.dropWhile_cons] at h
+    cases ha : p a with
+    | true =>
+      simp only [ha, ↓reduceIte] at h
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx'
+      · exact ha
+      · exact ih h x hx'
+    | false =>
+      simp [ha] at h
+
+theorem dropWhile_append_of_nonempty {α : Type} (p : α → Bool) (xs ys : List α)
+    (hne : xs.dropWhile p ≠ []) :
+    (xs ++ ys).dropWhile p = xs.dropWhile p ++ ys := by
+  induction xs with
+  | nil => simp at hne
+  | cons a as ih =>
+    simp only [List.cons_append, List.dropWhile_cons] at hne ⊢
+    cases ha : p a with
+    | true =>
+      simp only [ha, ↓reduceIte] at hne ⊢
+      exact ih hne
+    | false =>
+      simp
+
+theorem trimAsciiWsChars_wrap_ws (leadWs cs trailWs : List Char)
+    (hlead : ∀ c ∈ leadWs, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs, isAsciiWs c = true) :
+    trimAsciiWsChars (leadWs ++ cs ++ trailWs) = trimAsciiWsChars cs := by
+  unfold trimAsciiWsChars
+  rw [List.append_assoc, dropWhile_append_of_all isAsciiWs leadWs (cs ++ trailWs) hlead]
+  cases hcs : cs.dropWhile isAsciiWs with
+  | nil =>
+    have hallCs := dropWhile_eq_nil_imp isAsciiWs cs hcs
+    have hdropCs : (cs ++ trailWs).dropWhile isAsciiWs = [] := by
+      rw [dropWhile_append_of_all isAsciiWs cs trailWs hallCs]
+      simpa using dropWhile_append_of_all isAsciiWs trailWs [] htrail
+    rw [hdropCs]
+  | cons x rest =>
+    have hne : cs.dropWhile isAsciiWs ≠ [] := by rw [hcs]; exact List.cons_ne_nil _ _
+    rw [dropWhile_append_of_nonempty isAsciiWs cs trailWs hne, hcs, List.reverse_append,
+      dropWhile_append_of_all isAsciiWs trailWs.reverse (x :: rest).reverse
+        (fun c hc => htrail c (List.mem_reverse.mp hc))]
+
+theorem gitCommonDirEndsWithDotGit_wrap_ws (leadWs raw trailWs : String)
+    (hlead : ∀ c ∈ leadWs.toList, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs.toList, isAsciiWs c = true) :
+    gitCommonDirEndsWithDotGit (leadWs ++ raw ++ trailWs) = gitCommonDirEndsWithDotGit raw := by
+  unfold gitCommonDirEndsWithDotGit
+  have hto : (leadWs ++ raw ++ trailWs).toList = leadWs.toList ++ raw.toList ++ trailWs.toList := by
+    simp [String.toList_append]
+  rw [hto, trimAsciiWsChars_wrap_ws leadWs.toList raw.toList trailWs.toList hlead htrail]
+
+theorem extractRepoFromGitCommonDir_wrap_ws (leadWs raw trailWs : String)
+    (hlead : ∀ c ∈ leadWs.toList, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs.toList, isAsciiWs c = true) :
+    extractRepoFromGitCommonDir (leadWs ++ raw ++ trailWs) = extractRepoFromGitCommonDir raw := by
+  unfold extractRepoFromGitCommonDir
+  have hto : (leadWs ++ raw ++ trailWs).toList = leadWs.toList ++ raw.toList ++ trailWs.toList := by
+    simp [String.toList_append]
+  rw [hto, trimAsciiWsChars_wrap_ws leadWs.toList raw.toList trailWs.toList hlead htrail]
+
+theorem extractRepoFromRemoteUrl_wrap_ws (leadWs raw trailWs : String)
+    (hlead : ∀ c ∈ leadWs.toList, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs.toList, isAsciiWs c = true) :
+    extractRepoFromRemoteUrl (leadWs ++ raw ++ trailWs) = extractRepoFromRemoteUrl raw := by
+  unfold extractRepoFromRemoteUrl
+  have hto : (leadWs ++ raw ++ trailWs).toList = leadWs.toList ++ raw.toList ++ trailWs.toList := by
+    simp [String.toList_append]
+  rw [hto, trimAsciiWsChars_wrap_ws leadWs.toList raw.toList trailWs.toList hlead htrail]
+
 theorem isPathSep_not_isAsciiWs (c : Char) (h : isPathSep c = true) :
     isAsciiWs c = false := by
   unfold isPathSep at h
@@ -778,71 +855,219 @@ theorem extractRepoFromGitCommonDir_nonBare (prefixPath repo : String)
   simpa using extractRepoFromGitCommonDir_nonBare_with_trailing prefixPath repo "" "" hvalid
     (fun _ h => by cases h) (fun _ h => by cases h)
 
+theorem extractRepoFromGitCommonDir_of_not_endsWithDotGit (raw : String)
+    (h : gitCommonDirEndsWithDotGit raw = false) :
+    extractRepoFromGitCommonDir raw = none := by
+  unfold gitCommonDirEndsWithDotGit at h
+  unfold extractRepoFromGitCommonDir
+  split
+  · rename_i sep _ heq
+    rw [heq] at h
+    have hsep : isPathSep sep = false := h
+    simp [hsep]
+  · rfl
+
+theorem gitCommonDirEndsWithDotGit_of_extractRepoFromGitCommonDir {raw repo : String}
+    (h : extractRepoFromGitCommonDir raw = some repo) :
+    gitCommonDirEndsWithDotGit raw = true := by
+  cases hb : gitCommonDirEndsWithDotGit raw with
+  | true => rfl
+  | false =>
+    rw [extractRepoFromGitCommonDir_of_not_endsWithDotGit raw hb] at h
+    cases h
+
+theorem deriveDefaultProjectName_of_extractRepoFromGitCommonDir
+    {commonDir repo : String} (remoteUrl? cwdBase? : Option String)
+    (h : extractRepoFromGitCommonDir commonDir = some repo) :
+    deriveDefaultProjectName (some commonDir) remoteUrl? cwdBase? = repo := by
+  unfold deriveDefaultProjectName
+  simp [gitCommonDirEndsWithDotGit_of_extractRepoFromGitCommonDir h, h]
+
+theorem deriveDefaultProjectName_nonBare_with_trailing
+    (prefixPath repo trailingSeps trailingWs : String)
+    (remoteUrl? cwdBase? : Option String)
+    (hvalid : isValidProjectName repo = true)
+    (hseps : ∀ c ∈ trailingSeps.toList, isPathSep c = true)
+    (hws : ∀ c ∈ trailingWs.toList, isAsciiWs c = true) :
+    deriveDefaultProjectName
+      (some (prefixPath ++ "/" ++ repo ++ "/.git" ++ trailingSeps ++ trailingWs))
+      remoteUrl? cwdBase? = repo :=
+  deriveDefaultProjectName_of_extractRepoFromGitCommonDir remoteUrl? cwdBase?
+    (extractRepoFromGitCommonDir_nonBare_with_trailing prefixPath repo trailingSeps trailingWs
+      hvalid hseps hws)
+
 theorem deriveDefaultProjectName_nonBare (prefixPath repo : String)
     (remoteUrl? cwdBase? : Option String)
     (hvalid : isValidProjectName repo = true) :
-    deriveDefaultProjectName (some (prefixPath ++ "/" ++ repo ++ "/.git")) remoteUrl? cwdBase? = repo := by
-  unfold deriveDefaultProjectName
-  dsimp only
-  have hends : gitCommonDirEndsWithDotGit (prefixPath ++ "/" ++ repo ++ "/.git") = true := by
-    simpa using gitCommonDirEndsWithDotGit_nonBare_with_trailing prefixPath repo "" ""
-      (fun _ h => by cases h) (fun _ h => by cases h)
-  rw [hends]
-  simp only [↓reduceIte, extractRepoFromGitCommonDir_nonBare prefixPath repo hvalid]
+    deriveDefaultProjectName (some (prefixPath ++ "/" ++ repo ++ "/.git")) remoteUrl? cwdBase? = repo :=
+  deriveDefaultProjectName_of_extractRepoFromGitCommonDir remoteUrl? cwdBase?
+    (extractRepoFromGitCommonDir_nonBare prefixPath repo hvalid)
 
-theorem bareCommonDir_shape (prefixPath bareName : String)
-    (hne : bareName.toList ≠ []) :
-    ∃ (lastChar : Char) (restRev : List Char),
-      lastChar ∈ bareName.toList ∧
-      (stripTrailingPathSeps (trimAsciiWsChars (prefixPath ++ "/" ++ bareName ++ ".git").toList)).reverse =
-        't' :: 'i' :: 'g' :: '.' :: lastChar :: (restRev ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse) := by
-  have hrevNe : bareName.toList.reverse ≠ [] := by
+theorem gitCommonDirEndsWithDotGit_nonDotGit_segment
+    (prefixPath lastSeg trailingSeps trailingWs : String)
+    (hne : lastSeg.toList ≠ [])
+    (hnotDotGit : lastSeg ≠ ".git")
+    (hnoSep : ∀ c ∈ lastSeg.toList, isPathSep c = false)
+    (hlastNotWs : ∀ c ∈ lastSeg.toList.reverse.head?, isAsciiWs c = false)
+    (hseps : ∀ c ∈ trailingSeps.toList, isPathSep c = true)
+    (hws : ∀ c ∈ trailingWs.toList, isAsciiWs c = true) :
+    gitCommonDirEndsWithDotGit
+      (prefixPath ++ "/" ++ lastSeg ++ trailingSeps ++ trailingWs) = false := by
+  have hwrap :
+      gitCommonDirEndsWithDotGit (prefixPath ++ "/" ++ lastSeg ++ trailingSeps ++ trailingWs) =
+        gitCommonDirEndsWithDotGit (prefixPath ++ "/" ++ lastSeg ++ trailingSeps) := by
+    simpa using gitCommonDirEndsWithDotGit_wrap_ws ""
+      (prefixPath ++ "/" ++ lastSeg ++ trailingSeps) trailingWs (fun _ h => by cases h) hws
+  rw [hwrap]
+  have hrevNe : lastSeg.toList.reverse ≠ [] := by
     intro h
     exact hne (by simpa using congrArg List.reverse h)
-  cases hrev : bareName.toList.reverse with
-  | nil => exact absurd hrev hrevNe
-  | cons lastChar restRev =>
-    refine ⟨lastChar, restRev, List.mem_reverse.mp (by rw [hrev]; exact List.mem_cons_self), ?_⟩
-    have hdropLead :
-        (prefixPath.toList ++ '/' :: bareName.toList ++ ['.', 'g', 'i', 't']).dropWhile isAsciiWs =
-          prefixPath.toList.dropWhile isAsciiWs ++ '/' :: (bareName.toList ++ ['.', 'g', 'i', 't']) := by
-      have hassoc :
-          prefixPath.toList ++ '/' :: bareName.toList ++ ['.', 'g', 'i', 't'] =
-            prefixPath.toList ++ '/' :: (bareName.toList ++ ['.', 'g', 'i', 't']) := by
-        simp [List.append_assoc]
-      rw [hassoc]
-      exact dropWhile_append_of_head_false isAsciiWs prefixPath.toList '/' _ rfl
+  have hdropLead :
+      (prefixPath.toList ++ '/' :: (lastSeg.toList ++ trailingSeps.toList)).dropWhile isAsciiWs =
+        prefixPath.toList.dropWhile isAsciiWs ++ '/' :: (lastSeg.toList ++ trailingSeps.toList) :=
+    dropWhile_append_of_head_false isAsciiWs prefixPath.toList '/' _ rfl
+  have hrevSeps : ∀ c ∈ trailingSeps.toList.reverse, isPathSep c = true :=
+    fun c hc => hseps c (List.mem_reverse.mp hc)
+  have hshape :
+      (stripTrailingPathSeps
+        (trimAsciiWsChars (prefixPath ++ "/" ++ lastSeg ++ trailingSeps).toList)).reverse =
+        lastSeg.toList.reverse ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse := by
     have hto :
-        (prefixPath ++ "/" ++ bareName ++ ".git").toList =
-          prefixPath.toList ++ '/' :: bareName.toList ++ ['.', 'g', 'i', 't'] := by
+        (prefixPath ++ "/" ++ lastSeg ++ trailingSeps).toList =
+          prefixPath.toList ++ '/' :: (lastSeg.toList ++ trailingSeps.toList) := by
       simp [String.toList_append, List.append_assoc]
     rw [hto]
     unfold stripTrailingPathSeps trimAsciiWsChars
     rw [hdropLead, List.reverse_reverse, List.reverse_reverse]
     have hrevAll :
-        (prefixPath.toList.dropWhile isAsciiWs ++ '/' :: (bareName.toList ++ ['.', 'g', 'i', 't'])).reverse =
-          't' :: 'i' :: 'g' :: '.' :: lastChar :: (restRev ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse) := by
-      simp [List.reverse_append, hrev, List.append_assoc]
+        (prefixPath.toList.dropWhile isAsciiWs ++ '/' :: (lastSeg.toList ++ trailingSeps.toList)).reverse =
+          trailingSeps.toList.reverse ++ (lastSeg.toList.reverse ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse) := by
+      simp [List.reverse_append, List.append_assoc]
     rw [hrevAll]
-    rfl
+    have hdropTrailWs :
+        (trailingSeps.toList.reverse ++ (lastSeg.toList.reverse ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse)).dropWhile isAsciiWs =
+          trailingSeps.toList.reverse ++ (lastSeg.toList.reverse ++ '/' :: (prefixPath.toList.dropWhile isAsciiWs).reverse) := by
+      cases hts : trailingSeps.toList.reverse with
+      | nil =>
+        cases hls : lastSeg.toList.reverse with
+        | nil => exact absurd hls hrevNe
+        | cons lastChar restRev =>
+          have hlws : isAsciiWs lastChar = false := hlastNotWs lastChar (by rw [hls]; rfl)
+          simp [hlws]
+      | cons s ss =>
+        have hs : isAsciiWs s = false :=
+          isPathSep_not_isAsciiWs s (hrevSeps s (by rw [hts]; exact List.mem_cons_self))
+        simp [hs]
+    rw [hdropTrailWs, dropWhile_append_of_all isPathSep trailingSeps.toList.reverse _ hrevSeps]
+    cases hls : lastSeg.toList.reverse with
+    | nil => exact absurd hls hrevNe
+    | cons lastChar restRev =>
+      have hlsep : isPathSep lastChar = false :=
+        hnoSep lastChar (List.mem_reverse.mp (by rw [hls]; exact List.mem_cons_self))
+      simp [hlsep]
+  unfold gitCommonDirEndsWithDotGit
+  rw [hshape]
+  split
+  · rename_i sep tail heq
+    cases hls : lastSeg.toList.reverse with
+    | nil => exact absurd hls hrevNe
+    | cons c1 r1 =>
+      rw [hls, List.cons_append] at heq
+      cases r1 with
+      | nil =>
+        simp only [List.nil_append] at heq
+        have h2 := (List.cons.inj (List.cons.inj heq).2).1
+        cases h2
+      | cons c2 r2 =>
+        rw [List.cons_append] at heq
+        cases r2 with
+        | nil =>
+          simp only [List.nil_append] at heq
+          have h3 := (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).1
+          cases h3
+        | cons c3 r3 =>
+          rw [List.cons_append] at heq
+          cases r3 with
+          | nil =>
+            simp only [List.nil_append] at heq
+            have h4 := (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).1
+            cases h4
+          | cons c4 r4 =>
+            rw [List.cons_append] at heq
+            cases r4 with
+            | nil =>
+              exfalso
+              have h1 : c1 = 't' := (List.cons.inj heq).1
+              have h2 : c2 = 'i' := (List.cons.inj (List.cons.inj heq).2).1
+              have h3 : c3 = 'g' := (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).1
+              have h4 : c4 = '.' := (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).1
+              subst h1 h2 h3 h4
+              have hlist : lastSeg.toList = ['.', 'g', 'i', 't'] := by
+                have hrevEq := congrArg List.reverse hls
+                simpa using hrevEq
+              exact hnotDotGit (String.ext_iff.mpr hlist)
+            | cons c5 r5 =>
+              rw [List.cons_append] at heq
+              have h5 : c5 = sep := (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).2).1
+              subst h5
+              exact hnoSep c5 (List.mem_reverse.mp (by rw [hls]; simp))
+  · rfl
+
+theorem extractRepoFromGitCommonDir_nonDotGit_segment
+    (prefixPath lastSeg trailingSeps trailingWs : String)
+    (hne : lastSeg.toList ≠ [])
+    (hnotDotGit : lastSeg ≠ ".git")
+    (hnoSep : ∀ c ∈ lastSeg.toList, isPathSep c = false)
+    (hlastNotWs : ∀ c ∈ lastSeg.toList.reverse.head?, isAsciiWs c = false)
+    (hseps : ∀ c ∈ trailingSeps.toList, isPathSep c = true)
+    (hws : ∀ c ∈ trailingWs.toList, isAsciiWs c = true) :
+    extractRepoFromGitCommonDir
+      (prefixPath ++ "/" ++ lastSeg ++ trailingSeps ++ trailingWs) = none :=
+  extractRepoFromGitCommonDir_of_not_endsWithDotGit _
+    (gitCommonDirEndsWithDotGit_nonDotGit_segment prefixPath lastSeg trailingSeps trailingWs
+      hne hnotDotGit hnoSep hlastNotWs hseps hws)
 
 theorem gitCommonDirEndsWithDotGit_bare (prefixPath bareName : String)
     (hne : bareName.toList ≠ [])
     (hnoSep : ∀ c ∈ bareName.toList, isPathSep c = false) :
     gitCommonDirEndsWithDotGit (prefixPath ++ "/" ++ bareName ++ ".git") = false := by
-  obtain ⟨lastChar, _, hmem, hshape⟩ := bareCommonDir_shape prefixPath bareName hne
-  unfold gitCommonDirEndsWithDotGit
-  rw [hshape]
-  exact hnoSep lastChar hmem
+  have hassoc : prefixPath ++ "/" ++ bareName ++ ".git" =
+      prefixPath ++ "/" ++ (bareName ++ ".git") ++ "" ++ "" := by
+    simp [String.append_assoc]
+  rw [hassoc]
+  refine gitCommonDirEndsWithDotGit_nonDotGit_segment prefixPath (bareName ++ ".git") "" "" ?_ ?_ ?_ ?_
+    (fun _ h => by cases h) (fun _ h => by cases h)
+  · intro hnil
+    rw [String.toList_append, List.append_eq_nil_iff] at hnil
+    exact hne hnil.1
+  · intro heq
+    have hlen := congrArg (fun s => s.toList.length) heq
+    cases hl : bareName.toList with
+    | nil => exact absurd hl hne
+    | cons _ _ =>
+      have hdg : ".git".toList.length = 4 := rfl
+      simp only [String.toList_append, hl, List.length_append, List.length_cons, hdg] at hlen
+      omega
+  · intro c hc
+    rw [String.toList_append, List.mem_append] at hc
+    rcases hc with h1 | h2
+    · exact hnoSep c h1
+    · have hd : ∀ x ∈ ".git".toList, isPathSep x = false := by decide
+      exact hd c h2
+  · intro c hc
+    have hrev : (bareName ++ ".git").toList.reverse = 't' :: 'i' :: 'g' :: '.' :: bareName.toList.reverse := by
+      simp [String.toList_append, List.reverse_append]
+    rw [hrev] at hc
+    simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hc
+    subst hc
+    rfl
 
 theorem extractRepoFromGitCommonDir_bare (prefixPath bareName : String)
     (hne : bareName.toList ≠ [])
     (hnoSep : ∀ c ∈ bareName.toList, isPathSep c = false) :
-    extractRepoFromGitCommonDir (prefixPath ++ "/" ++ bareName ++ ".git") = none := by
-  obtain ⟨lastChar, _, hmem, hshape⟩ := bareCommonDir_shape prefixPath bareName hne
-  unfold extractRepoFromGitCommonDir
-  rw [hshape]
-  simp [hnoSep lastChar hmem]
+    extractRepoFromGitCommonDir (prefixPath ++ "/" ++ bareName ++ ".git") = none :=
+  extractRepoFromGitCommonDir_of_not_endsWithDotGit _
+    (gitCommonDirEndsWithDotGit_bare prefixPath bareName hne hnoSep)
 
 theorem splitNonEmptyOn_append_sep (pred : Char → Bool) (acc xs ys : List Char) (sep : Char)
     (hsep : pred sep = true) :
@@ -2402,6 +2627,14 @@ theorem extractRepoFromRemoteUrl_file_dotGit
   simp only [hrepoNotDrive, Bool.and_false, Bool.false_eq_true, ↓reduceIte, String.ofList_toList]
   exact sanitizeProjectCandidate_of_valid hrepoValid
 
+theorem deriveDefaultProjectName_of_not_endsWithDotGit_with_remote
+    (commonDir remoteUrl repo : String) (cwdBase? : Option String)
+    (hbare : gitCommonDirEndsWithDotGit commonDir = false)
+    (hremote : extractRepoFromRemoteUrl remoteUrl = some repo) :
+    deriveDefaultProjectName (some commonDir) (some remoteUrl) cwdBase? = repo := by
+  unfold deriveDefaultProjectName
+  simp [hbare, hremote]
+
 theorem deriveDefaultProjectName_bare_with_remote
     (prefixPath bareName remoteUrl repo : String)
     (cwdBase? : Option String)
@@ -2409,11 +2642,37 @@ theorem deriveDefaultProjectName_bare_with_remote
     (hnoSep : ∀ c ∈ bareName.toList, isPathSep c = false)
     (hremote : extractRepoFromRemoteUrl remoteUrl = some repo) :
     deriveDefaultProjectName
-      (some (prefixPath ++ "/" ++ bareName ++ ".git")) (some remoteUrl) cwdBase? = repo := by
+      (some (prefixPath ++ "/" ++ bareName ++ ".git")) (some remoteUrl) cwdBase? = repo :=
+  deriveDefaultProjectName_of_not_endsWithDotGit_with_remote
+    (prefixPath ++ "/" ++ bareName ++ ".git") remoteUrl repo cwdBase?
+    (gitCommonDirEndsWithDotGit_bare prefixPath bareName hne hnoSep) hremote
+
+theorem deriveDefaultProjectName_wrap_ws_commonDir
+    (leadWs commonDir trailWs : String) (remoteUrl? cwdBase? : Option String)
+    (hlead : ∀ c ∈ leadWs.toList, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs.toList, isAsciiWs c = true) :
+    deriveDefaultProjectName (some (leadWs ++ commonDir ++ trailWs)) remoteUrl? cwdBase? =
+      deriveDefaultProjectName (some commonDir) remoteUrl? cwdBase? := by
   unfold deriveDefaultProjectName
   dsimp only
-  rw [gitCommonDirEndsWithDotGit_bare prefixPath bareName hne hnoSep]
-  simp [hremote]
+  rw [gitCommonDirEndsWithDotGit_wrap_ws leadWs commonDir trailWs hlead htrail,
+    extractRepoFromGitCommonDir_wrap_ws leadWs commonDir trailWs hlead htrail]
+
+theorem deriveDefaultProjectName_wrap_ws_remoteUrl
+    (gitCommonDir? : Option String) (leadWs remoteUrl trailWs : String) (cwdBase? : Option String)
+    (hlead : ∀ c ∈ leadWs.toList, isAsciiWs c = true)
+    (htrail : ∀ c ∈ trailWs.toList, isAsciiWs c = true) :
+    deriveDefaultProjectName gitCommonDir? (some (leadWs ++ remoteUrl ++ trailWs)) cwdBase? =
+      deriveDefaultProjectName gitCommonDir? (some remoteUrl) cwdBase? := by
+  unfold deriveDefaultProjectName
+  cases gitCommonDir? with
+  | none => rfl
+  | some commonDir =>
+    dsimp only
+    split
+    · rfl
+    · simp only [Option.bind_some,
+        extractRepoFromRemoteUrl_wrap_ws leadWs remoteUrl trailWs hlead htrail]
 
 theorem deriveDefaultProjectName_outside_git
     (remoteUrl? cwdBase? : Option String) :
