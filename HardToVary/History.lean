@@ -4,6 +4,7 @@ public import Std.Time
 public import HardToVary.Types
 public import HardToVary.Header
 public import HardToVary.Validate
+public import HardToVary.Project
 
 @[expose] public section
 
@@ -11,6 +12,15 @@ namespace HardToVary.History
 
 open HardToVary
 open HardToVary.Validate
+export HardToVary.Project
+  ( isProjectChar isValidProjectName sanitizeProjectName SafeJsonString
+    gitCommonDirEndsWithDotGit extractRepoFromGitCommonDir
+    extractRepoFromRemoteUrl deriveDefaultProjectName
+    isProjectChar_safe sanitizeProjectName_safe sanitizeProjectName_idempotent
+    isValidProjectName_sanitizeProjectName isValidProjectName_safe
+    extractRepoFromGitCommonDir_valid extractRepoFromRemoteUrl_valid
+    deriveDefaultProjectName_valid deriveDefaultProjectName_safe
+    deriveDefaultProjectName_idempotent )
 
 def hexDigit (n : Nat) : Char :=
   match n with
@@ -58,25 +68,39 @@ def escapeNonPrintableAscii (c : Char) : String :=
 def sanitizeTerminalText (s : String) : String :=
   String.join (s.toList.map escapeNonPrintableAscii)
 
-def isProjectChar (c : Char) : Bool :=
-  c.isAlphanum || c == '-' || c == '_' || c == '.'
-
-def isValidProjectName (s : String) : Bool :=
-  !s.isEmpty && s != "." && s != ".." && s.toList.length ≤ 128 &&
-    s.toList.all isProjectChar
-
-def sanitizeProjectName (raw : String) : String :=
-  let cleaned := String.ofList <|
-    (raw.toList.take 128).map fun c =>
-      if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_'
-  if cleaned.isEmpty || cleaned == "." || cleaned == ".." then "unknown" else cleaned
+def runGitQuery (args : Array String) : IO (Option String) := do
+  try
+    let out ← IO.Process.output {
+      cmd := "git"
+      args := args
+      env := #[("GIT_OPTIONAL_LOCKS", some "0"), ("GIT_TERMINAL_PROMPT", some "0")]
+      stdin := .null
+    }
+    if out.exitCode == 0 && !(HardToVary.Project.trimAsciiWsChars out.stdout.toList).isEmpty then
+      return some out.stdout
+    else
+      return none
+  catch _ =>
+    return none
 
 def currentProjectName : IO String := do
-  try
-    let cwd ← IO.currentDir
-    return sanitizeProjectName (cwd.fileName.getD "unknown")
-  catch _ =>
-    return "unknown"
+  let cwdBase? ←
+    try
+      let cwd ← IO.currentDir
+      pure cwd.fileName
+    catch _ =>
+      pure none
+  let commonDir? ← runGitQuery #["rev-parse", "--path-format=absolute", "--git-common-dir"]
+  let remoteUrl? ←
+    match commonDir? with
+    | some commonDir =>
+        if gitCommonDirEndsWithDotGit commonDir then
+          pure none
+        else
+          runGitQuery #["config", "--get", "remote.origin.url"]
+    | none =>
+        pure none
+  return deriveDefaultProjectName commonDir? remoteUrl? cwdBase?
 
 def currentUnixSeconds : IO Nat := do
   let ts ← Std.Time.Timestamp.now
@@ -763,9 +787,6 @@ theorem splitLines_joinLines (xs : List String) (hne : xs ≠ [])
       exact congrArg (line :: ·)
         (ih (List.cons_ne_nil _ _) (fun s hs => hclean s (List.mem_cons_of_mem _ hs)))
 
-abbrev SafeJsonString (s : String) : Prop :=
-  ∀ c ∈ s.toList, c ≠ '"' ∧ c ≠ '\\' ∧ 32 ≤ c.toNat
-
 theorem safeJsonString_no_nl_cr {s : String} (hs : SafeJsonString s) :
     '\n' ∉ s.toList ∧ '\r' ∉ s.toList := by
   refine ⟨?_, ?_⟩
@@ -777,139 +798,6 @@ theorem safeJsonString_no_nl_cr {s : String} (hs : SafeJsonString s) :
     have hge := (hs '\r' h).2.2
     have hval : '\r'.toNat = 13 := rfl
     omega
-
-theorem isProjectChar_safe (c : Char)
-    (h : (c.isAlphanum || c == '-' || c == '_' || c == '.') = true) :
-    c ≠ '"' ∧ c ≠ '\\' ∧ 32 ≤ c.toNat := by
-  have hdisj :
-      (65 ≤ c.toNat ∧ c.toNat ≤ 90) ∨
-      (97 ≤ c.toNat ∧ c.toNat ≤ 122) ∨
-      (48 ≤ c.toNat ∧ c.toNat ≤ 57) ∨
-      c = '-' ∨ c = '_' ∨ c = '.' := by
-    simp only [Bool.or_eq_true, Char.isAlphanum, Char.isAlpha, Char.isUpper, Char.isLower,
-      Char.isDigit, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-    rcases h with (((((hu | hl) | hd) | hdash) | hunder) | hdot)
-    · left
-      exact ⟨UInt32.le_iff_toNat_le.mp hu.1, UInt32.le_iff_toNat_le.mp hu.2⟩
-    · right; left
-      exact ⟨UInt32.le_iff_toNat_le.mp hl.1, UInt32.le_iff_toNat_le.mp hl.2⟩
-    · right; right; left
-      exact ⟨UInt32.le_iff_toNat_le.mp hd.1, UInt32.le_iff_toNat_le.mp hd.2⟩
-    · exact Or.inr (Or.inr (Or.inr (Or.inl hdash)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hunder))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hdot))))
-  have hq : '"'.toNat = 34 := rfl
-  have hb : '\\'.toNat = 92 := rfl
-  rcases hdisj with h1 | h2 | h3 | rfl | rfl | rfl
-  · exact ⟨fun he => by rw [he, hq] at h1; omega, fun he => by rw [he, hb] at h1; omega, by omega⟩
-  · exact ⟨fun he => by rw [he, hq] at h2; omega, fun he => by rw [he, hb] at h2; omega, by omega⟩
-  · exact ⟨fun he => by rw [he, hq] at h3; omega, fun he => by rw [he, hb] at h3; omega, by omega⟩
-  · decide
-  · decide
-  · decide
-
-theorem sanitizeProjectName_safe (raw : String) : SafeJsonString (sanitizeProjectName raw) := by
-  unfold sanitizeProjectName
-  dsimp only
-  split
-  · decide
-  · intro c hc
-    rw [String.toList_ofList, List.mem_map] at hc
-    rcases hc with ⟨x, _, rfl⟩
-    by_cases hx : (x.isAlphanum || x == '-' || x == '_' || x == '.') = true
-    · simp only [hx, ↓reduceIte]
-      exact isProjectChar_safe x hx
-    · simp only [hx, Bool.false_eq_true, ↓reduceIte]
-      decide
-
-theorem sanitizeProjectName_idempotent (raw : String) :
-    sanitizeProjectName (sanitizeProjectName raw) = sanitizeProjectName raw := by
-  let cleaned := String.ofList ((raw.toList.take 128).map fun c =>
-    if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_')
-  have hdef : sanitizeProjectName raw =
-      if (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true then "unknown" else cleaned := rfl
-  rw [hdef]
-  by_cases hbad : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true
-  · simp only [hbad, ↓reduceIte]
-    decide
-  · have hfalse : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = false :=
-      Bool.eq_false_iff.mpr hbad
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-    have hlen : cleaned.toList.length ≤ 128 := by
-      simp [cleaned]
-      omega
-    have htake : cleaned.toList.take 128 = cleaned.toList := List.take_of_length_le hlen
-    have hall : ∀ c ∈ cleaned.toList, (c.isAlphanum || c == '-' || c == '_' || c == '.') = true := by
-      intro c hc
-      simp only [cleaned, String.toList_ofList, List.mem_map] at hc
-      rcases hc with ⟨x, _, rfl⟩
-      by_cases hx : (x.isAlphanum || x == '-' || x == '_' || x == '.') = true
-      · simp [hx]
-      · simp [hx]
-    have hmap : (cleaned.toList.map fun c =>
-        if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_') =
-        cleaned.toList := by
-      rw [List.map_congr_left (g := id) (fun c hc => by simp [hall c hc])]
-      exact List.map_id cleaned.toList
-    unfold sanitizeProjectName
-    dsimp only
-    rw [htake, hmap, String.ofList_toList]
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-
-theorem isValidProjectName_sanitizeProjectName (raw : String) :
-    isValidProjectName (sanitizeProjectName raw) = true := by
-  let cleaned := String.ofList ((raw.toList.take 128).map fun c =>
-    if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_')
-  have hdef : sanitizeProjectName raw =
-      if (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true then "unknown" else cleaned := rfl
-  rw [hdef]
-  by_cases hbad : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = true
-  · simp only [hbad, ↓reduceIte]
-    decide
-  · have hfalse : (cleaned.isEmpty || cleaned == "." || cleaned == "..") = false :=
-      Bool.eq_false_iff.mpr hbad
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-    simp only [Bool.or_eq_false_iff] at hfalse
-    obtain ⟨⟨hne, hnd1⟩, hnd2⟩ := hfalse
-    have hlen : cleaned.toList.length ≤ 128 := by
-      simp [cleaned]
-      omega
-    have hall : cleaned.toList.all isProjectChar = true := by
-      rw [List.all_eq_true]
-      intro c hc
-      simp only [cleaned, String.toList_ofList, List.mem_map] at hc
-      rcases hc with ⟨x, _, rfl⟩
-      by_cases hx : (x.isAlphanum || x == '-' || x == '_' || x == '.') = true
-      · simp [isProjectChar, hx]
-      · simp [isProjectChar, hx]
-    unfold isValidProjectName
-    simp [hne, bne, hnd1, hnd2, hlen, hall]
-
-theorem isValidProjectName_safe {s : String} (h : isValidProjectName s = true) :
-    SafeJsonString s ∧ sanitizeProjectName s = s := by
-  unfold isValidProjectName at h
-  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, decide_eq_true_eq,
-    List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨hne, hnd1⟩, hnd2⟩, hlen⟩, hall⟩ := h
-  refine ⟨?_, ?_⟩
-  · intro c hc
-    exact isProjectChar_safe c (hall c hc)
-  · have htake : s.toList.take 128 = s.toList := List.take_of_length_le hlen
-    have hmap : (s.toList.map fun c =>
-        if (c.isAlphanum || c == '-' || c == '_' || c == '.') = true then c else '_') =
-        s.toList := by
-      rw [List.map_congr_left (g := id) (fun c hc => by
-        have hpc : (c.isAlphanum || c == '-' || c == '_' || c == '.') = true := hall c hc
-        simp [hpc])]
-      exact List.map_id s.toList
-    have hbad : (s.isEmpty || s == "." || s == "..") = false := by
-      have h1 : (s == ".") = false := beq_false_of_ne hnd1
-      have h2 : (s == "..") = false := beq_false_of_ne hnd2
-      simp [hne, h1, h2]
-    unfold sanitizeProjectName
-    dsimp only
-    rw [htake, hmap, String.ofList_toList]
-    simp [hbad]
 
 theorem errorCodeName_safe (err : AuditError) : SafeJsonString (errorCodeName err) := by
   cases err with

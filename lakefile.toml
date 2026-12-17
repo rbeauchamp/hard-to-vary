@@ -20,7 +20,7 @@ linter.extra.unreachableTactic = true
 
 [[lean_lib]]
 name = "HardToVaryCore"
-roots = ["HardToVary.Types", "HardToVary.Obligations", "HardToVary.Header", "HardToVary.Sections", "HardToVary.Validate"]
+roots = ["HardToVary.Types", "HardToVary.Obligations", "HardToVary.Header", "HardToVary.Sections", "HardToVary.Validate", "HardToVary.Project"]
 
 [[lean_lib]]
 name = "HardToVary"
