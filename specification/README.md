@@ -31,7 +31,7 @@ lake build --wfail hard-to-vary
 4. **Implementation registration (`Implementation.Read.check`):** Confirms all `3` deliverables are implemented (`0` awaiting).
 5. **Package-scoped required obligations (`Required.Read.check` with `Required.lakePackageId`):** Audits all `91` required theorems across the `3` deliverables (`O2`, `O2Run`, `O3`, `O4`, `O5`, `not_o5_eq`, bidirectional `BlindComparison.records`, `OPair`, attack theorems, healthy-owed/both-models/reason-classified, owner consequences, and refinement theorems) scoped to `hard_to_vary_specification`, with `0` deferred `O2Run`, `0` `.cases` comparisons, and `0` unproved comparison directions.
 6. **Strict execution reachability (`Execution.Read.checkStrict`):** Verifies all `3` proved implementations (`HardToVary.Header.parseHeader`, `HardToVary.Sections.parseSections`, `HardToVary.Validate.validateReport`, marked `@[noinline]`) are reached in compiled IR of the `hard-to-vary` executable.
-7. **Axiom audit:** Verifies all `884` `HardToVarySpecification.*` declarations, all built specification modules, and all `1200` `.defnInfo`/`.thmInfo` declarations across `HardToVary.{History,CLI,Main}` (`cli_decls_checked=1200`) depend solely on `[propext, Classical.choice, Quot.sound]` with zero `sorry`, custom axioms, or `opaque` declarations.
+7. **Axiom audit:** Verifies all `884` `HardToVarySpecification.*` declarations, all built specification modules, and all `1170` `.defnInfo`/`.thmInfo` declarations across `HardToVary.{History,CLI,Main}` (`cli_decls_checked=1170`) depend solely on `[propext, Classical.choice, Quot.sound]` with zero `sorry`, custom axioms, or `opaque` declarations.
 
 ## Deliverables & Refinement Table
 
