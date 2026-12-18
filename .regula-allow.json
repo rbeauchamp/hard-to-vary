@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Types",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Types for downstream Lean importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Obligations",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Obligations for downstream Lean importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Header",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Header for downstream Lean importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Sections",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Sections for downstream Lean importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Validate",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Validate for downstream Lean importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVary",
+      "imported": "HardToVary.Project",
+      "reason": "Top-level HardToVary library barrel intentionally re-exports HardToVary.Project for downstream Lean importers."
+    }
+  ]
+}

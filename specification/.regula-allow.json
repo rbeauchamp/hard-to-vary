@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Healthy",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Healthy for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Records",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Records for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Adequacy",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Adequacy for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.BlindSecondModel",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports BlindSecondModel for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Comparison",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Comparison for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Refinement",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Refinement for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Explanations",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Explanations for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Deliverables",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Deliverables for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Implementations",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Implementations for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Execution",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Execution for spec-check and downstream importers."
+    },
+    {
+      "rule": "RG3010",
+      "module": "HardToVarySpecification",
+      "imported": "HardToVarySpecification.Required",
+      "reason": "Top-level HardToVarySpecification barrel intentionally re-exports Required for spec-check and downstream importers."
+    }
+  ]
+}

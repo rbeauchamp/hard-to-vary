@@ -1,10 +1,6 @@
 module
 
-public import LeanIntent.Required
 public import HardToVarySpecification.Deliverables
-public import HardToVarySpecification.Adequacy
-public import HardToVarySpecification.Comparison
-public import HardToVarySpecification.Explanations
 public import HardToVarySpecification.Refinement
 
 @[expose] public section

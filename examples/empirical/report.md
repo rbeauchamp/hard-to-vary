@@ -2,7 +2,7 @@
 STATUS: PARTIAL
 MODE: EMPIRICAL
 EXECUTED: true
-TOOLING: Lean 4.36.0 + empirical-harness 0.1
+TOOLING: Lean 4.37.1 + empirical-harness 0.1
 OBLIGATIONS_DISCHARGED: 3/5
 REPAIR_ROUNDS_USED: 1/3
 ```
@@ -46,7 +46,7 @@ Pre-registered prediction $O_{\text{novel}}$ locked prior to inspecting held-out
 
 ## Trusted Computing Base
 
-- Proved: Local algebraic scaling bound checked in Lean `v4.36.0`.
+- Proved: Local algebraic scaling bound checked in Lean `v4.37.1`.
 - Assumed / Empirical: Fidelity of telemetry logs, RNG seed independence between `1..8` and `9..16`, and simulator floating-point environment outside the Lean kernel.
 - Explicit non-claim: No toy surrogate model was substituted to claim formal `5/5` deduction over 500,000 stochastic steps.
 

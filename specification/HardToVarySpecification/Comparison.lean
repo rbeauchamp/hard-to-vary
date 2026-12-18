@@ -2161,7 +2161,7 @@ theorem blind_lineRecognizedAs_iff {cs : List Char} (hnl : '\n' ∉ cs) (k : Sec
       refine ⟨stripAllTrailingCR_startsWithHash hht, String.ofList cs, String.toList_ofList, ?_⟩
       intro body hbody
       have hcan := (blind_canonical_recognizesHeading title k hhk).2 body hbody
-      obtain ⟨outBody, hcanOk, htrim⟩ := hcan
+      obtain ⟨outBody, hcanOk, _⟩ := hcan
       have hcrStrip : stripAllTrailingCR cs = ("## " ++ title).toList := by
         unfold blindHeadingTitleChars? at hht
         cases hst : stripAllTrailingCR cs with
@@ -2380,11 +2380,11 @@ theorem blind_groupSectionsAux_some_head (hdr : List Char) (rb : List (List Char
           obtain ⟨bl, tl, hgrp, hblank⟩ := ih (cs :: rb)
           have hmemCs : cs ∈ bl := by
             clear hblank
-            suffices ∀ (r1 r2 : List (List Char)) (xs : List (ParseSectionsIntent.FenceScanState × List Char)),
+            suffices ∀ (r1 : List (List Char)) (xs : List (ParseSectionsIntent.FenceScanState × List Char)),
                 ∀ b t, blindGroupSectionsAux (some (hdr, r1)) xs = (hdr, b) :: t →
                   ∀ x ∈ r1, x ∈ b from
-              this (cs :: rb) rb rest' bl tl hgrp cs List.mem_cons_self
-            intro r1 _ xs
+              this (cs :: rb) rest' bl tl hgrp cs List.mem_cons_self
+            intro r1 xs
             induction xs generalizing r1 with
             | nil =>
               intro b t h x hx
@@ -2575,7 +2575,7 @@ theorem blind_unambiguousUnknownLine_is_heading {cs : List Char}
   rcases h with ⟨lvl, u, rfl, huses, hcan, hnorec⟩
   have hlvl : lvl = 2 := blind_usesHeadingLevel_eq_two huses
   subst hlvl
-  rcases hcan with ⟨_, _, hnl, hcr, htake, hdrop⟩
+  rcases hcan with ⟨_, _, _, hcr, htake, hdrop⟩
   cases hcs : u.toList with
   | nil => rw [hcs] at htake; simp at htake
   | cons c1 r1 =>
@@ -3100,7 +3100,7 @@ theorem blindParseSectionsModel_of_chunks_eq
   have hfindDup : (entries.map (fun e => e.2.1)).find?
       (fun k => decide ((entries.map (fun e => e.2.1)).count k ≥ 2)) = none := by
     rw [List.find?_eq_none]
-    intro k hk
+    intro k _
     have hle : (entries.map (fun e => e.2.1)).count k ≤ 1 := my_count_le_one_of_nodup hnd k
     simp only [decide_eq_true_eq]
     omega

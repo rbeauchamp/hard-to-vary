@@ -1,8 +1,5 @@
 module
 
-public import LeanIntent.Explain
-public import HardToVarySpecification.Records
-public import HardToVarySpecification.Adequacy
 public import HardToVarySpecification.Comparison
 
 @[expose] public section

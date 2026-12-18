@@ -2,7 +2,7 @@
 STATUS: VERIFIED
 MODE: FORMAL_PROOF
 EXECUTED: true
-TOOLING: Lean 4.36.0
+TOOLING: Lean 4.37.1
 OBLIGATIONS_DISCHARGED: 5/5
 REPAIR_ROUNDS_USED: 0/3
 ```
@@ -42,7 +42,7 @@ Hypothesis $H$ entails the novel observable $O_{\text{novel}}$: `VERIFIED` repor
 
 ## Trusted Computing Base
 
-- Lean `v4.36.0` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
+- Lean `v4.37.1` kernel and standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
 - `Char.toLower` ASCII case-folding semantics in Lean's `Init` library.
 - Thin CLI I/O wrapper `HardToVary.CLI` outside `HardToVaryCore`.
 
