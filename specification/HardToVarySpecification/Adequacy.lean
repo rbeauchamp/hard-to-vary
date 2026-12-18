@@ -1,6 +1,5 @@
 module
 
-public import LeanIntent.Obligations
 public import LeanIntent.Pairs
 public import LeanIntent.Progress
 public import HardToVarySpecification.Healthy
@@ -812,7 +811,7 @@ theorem validHeader_iff_healthy {input : String} :
     (∃ hdr, ValidHeader input hdr) ↔ Healthy.HealthyHeaderInput input := by
   constructor
   · rintro ⟨hdr, body, tail, kvs, sStr, mStr, eStr, oStr, rStr,
-      hlines, _, hmap, hkeys, hnd, hall,
+      hlines, _, hmap, hkeys, hnd, _,
       hs, hps, hm, hpm, he, hpe, ht, htv, hunex, ho, hpo, hr, hpr, hes⟩
     have hsIn : sStr ∈ ["VERIFIED", "PARTIAL", "FAILED"] := by
       unfold parseStatusValue at hps; split at hps <;> simp_all
@@ -2715,7 +2714,7 @@ theorem validReport_total (r : Report) :
                     .prematureFormalProofExit hmd hex hst hrepNe hnone⟩
               · obtain ⟨hst, hne⟩ := Classical.not_imp.mp hesVer
                 exact .inr ⟨.earlyStopOnVerified, .earlyStopOnVerified hst hne⟩
-            · obtain ⟨hst, hge⟩ := Classical.not_imp.mp hnonver
+            · obtain ⟨hst, _⟩ := Classical.not_imp.mp hnonver
               have hfive : r.header.obligationsDischarged = 5 := by omega
               exact .inr ⟨.nonVerifiedFullObligations r.header.status,
                 .nonVerifiedFullObligations hst hfive⟩

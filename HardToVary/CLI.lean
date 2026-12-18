@@ -1,8 +1,5 @@
 module
 
-public import HardToVary.Types
-public import HardToVary.Header
-public import HardToVary.Validate
 public import HardToVary.History
 
 @[expose] public section
@@ -146,37 +143,25 @@ def formalProofHeaderLines : List String :=
 
 def formalProofTemplateSections : List (SectionKind × String) :=
   [ (.framework,
-      "TODO: Lock the problem statement, " ++ "background assumptions (Gamma), " ++
-      "observations/target (O), and " ++ "candidate explanatory core (E).")
+      "TODO: Lock the problem statement, background assumptions (Gamma), observations/target (O), and candidate explanatory core (E).")
   , (.executionEvidence,
-      "TODO: Replace EXECUTED: false and " ++ "TOOLING: none after running your real " ++
-      "Lean/verifier commands, and paste " ++ "exact commands and raw outputs here.")
+      "TODO: Replace EXECUTED: false and TOOLING: none after running your real Lean/verifier commands, and paste exact commands and raw outputs here.")
   , (.minimality,
-      "TODO: For each premise in E, state " ++ "what breaks when that premise is " ++
-      "removed (required once STATUS reaches " ++ "VERIFIED).")
+      "TODO: For each premise in E, state what breaks when that premise is removed (required once STATUS reaches VERIFIED).")
   , (.localRigidity,
-      "TODO: Show how small variations to E " ++ "break entailment or consistency " ++
-      "(required once STATUS reaches " ++ "VERIFIED).")
+      "TODO: Show how small variations to E break entailment or consistency (required once STATUS reaches VERIFIED).")
   , (.novelReach,
-      "TODO: State a non-trivial consequence " ++ "or prediction beyond O (required once " ++
-      "STATUS reaches VERIFIED).")
+      "TODO: State a non-trivial consequence or prediction beyond O (required once STATUS reaches VERIFIED).")
   , (.trustedComputingBase,
-      "TODO: List the toolchain, axioms, and " ++ "unverified boundaries trusted by this " ++
-      "proof.")
+      "TODO: List the toolchain, axioms, and unverified boundaries trusted by this proof.")
   , (.globalLimits,
-      "TODO: State the scope boundary and " ++ "conditions under which this " ++
-      "explanation does not apply.")
+      "TODO: State the scope boundary and conditions under which this explanation does not apply.")
   , (.falsificationProtocol,
-      "TODO: Record (a) Executed Active " ++ "Falsification Probe(s) (raw command and " ++
-      "outcome probing the boundary) and (b) " ++ "Open External Falsifier (concrete check " ++
-      "that would falsify this explanation).")
+      "TODO: Record (a) Executed Active Falsification Probe(s) (raw command and outcome probing the boundary) and (b) Open External Falsifier (concrete check that would falsify this explanation).")
   , (.iterationLog,
-      "- Round 0 (template): Replace " ++ "placeholders, run real tools, iterate " ++
-      "up to 3 bounded repair rounds on any " ++ "failing required check, and update " ++
-      "header counts.")
+      "- Round 0 (template): Replace placeholders, run real tools, iterate up to 3 bounded repair rounds on any failing required check, and update header counts.")
   , (.failClosedDiagnosis,
-      "TODO: Remove this section once STATUS " ++ "reaches VERIFIED (5/5); otherwise " ++
-      "state the exact unverified obligation " ++ "and blocker.") ]
+      "TODO: Remove this section once STATUS reaches VERIFIED (5/5); otherwise state the exact unverified obligation and blocker.") ]
 
 def formalProofTemplate : String :=
   HardToVary.Sections.joinLines
@@ -187,40 +172,27 @@ def empiricalHeaderLines : List String :=
 
 def empiricalTemplateSections : List (SectionKind × String) :=
   [ (.framework,
-      "TODO: Lock the failure symptom, " ++ "system scope, and candidate " ++
-      "root-cause explanation.")
+      "TODO: Lock the failure symptom, system scope, and candidate root-cause explanation.")
   , (.executionEvidence,
-      "TODO: Replace EXECUTED: false and " ++ "TOOLING: none after running real " ++
-      "diagnostics, and paste exact commands " ++ "and raw outputs here.")
+      "TODO: Replace EXECUTED: false and TOOLING: none after running real diagnostics, and paste exact commands and raw outputs here.")
   , (.codePremiseChecks,
-      "TODO: Record each code/runtime " ++ "premise verified directly against the " ++
-      "system (required in EMPIRICAL mode).")
+      "TODO: Record each code/runtime premise verified directly against the system (required in EMPIRICAL mode).")
   , (.minimality,
-      "TODO: Show why each causal premise is " ++ "necessary and no simpler mechanism " ++
-      "explains all observations (required " ++ "in EMPIRICAL mode).")
+      "TODO: Show why each causal premise is necessary and no simpler mechanism explains all observations (required in EMPIRICAL mode).")
   , (.localRigidity,
-      "TODO: Run pre-registered perturbation " ++ "sweeps (parameter/scale ladders and " ++
-      "boundary checks) and flag any surviving " ++ "free parameters (required once STATUS " ++
-      "reaches VERIFIED).")
+      "TODO: Run pre-registered perturbation sweeps (parameter/scale ladders and boundary checks) and flag any surviving free parameters (required once STATUS reaches VERIFIED).")
   , (.novelReach,
-      "TODO: State and check a novel " ++ "diagnostic prediction separating this " ++
-      "root cause from rivals (required in " ++ "EMPIRICAL mode).")
+      "TODO: State and check a novel diagnostic prediction separating this root cause from rivals (required in EMPIRICAL mode).")
   , (.trustedComputingBase,
-      "TODO: List the instrumentation, " ++ "environment assumptions, and " ++
-      "unverified layers trusted by this " ++ "diagnosis.")
+      "TODO: List the instrumentation, environment assumptions, and unverified layers trusted by this diagnosis.")
   , (.globalLimits,
-      "TODO: State the boundary conditions " ++ "where this diagnosis does not apply.")
+      "TODO: State the boundary conditions where this diagnosis does not apply.")
   , (.falsificationProtocol,
-      "TODO: Record (a) Executed Active " ++ "Falsification Probe(s) (raw command and " ++
-      "outcome probing the boundary) and (b) " ++ "Open External Falsifier (experiment or " ++
-      "check that would refute this diagnosis).")
+      "TODO: Record (a) Executed Active Falsification Probe(s) (raw command and outcome probing the boundary) and (b) Open External Falsifier (experiment or check that would refute this diagnosis).")
   , (.iterationLog,
-      "- Round 0 (template): Replace " ++ "placeholders, run real diagnostics, " ++
-      "iterate up to 3 bounded repair rounds " ++ "on any failing mandatory check, and " ++
-      "update header counts.")
+      "- Round 0 (template): Replace placeholders, run real diagnostics, iterate up to 3 bounded repair rounds on any failing mandatory check, and update header counts.")
   , (.failClosedDiagnosis,
-      "TODO: State what remains unverified, " ++ "or remove this section only if all " ++
-      "5/5 obligations are formally " ++ "discharged.") ]
+      "TODO: State what remains unverified, or remove this section only if all 5/5 obligations are formally discharged.") ]
 
 def empiricalTemplate : String :=
   HardToVary.Sections.joinLines
@@ -450,16 +422,6 @@ def run (args : List String) : IO UInt32 := do
 abbrev NoLineBreak (s : String) : Prop :=
   '\n' ∉ s.toList ∧ '\r' ∉ s.toList
 
-theorem noLineBreak_append {a b : String} (ha : NoLineBreak a) (hb : NoLineBreak b) :
-    NoLineBreak (a ++ b) := by
-  refine ⟨?_, ?_⟩
-  · intro h
-    rw [String.toList_append, List.mem_append] at h
-    exact h.elim ha.1 hb.1
-  · intro h
-    rw [String.toList_append, List.mem_append] at h
-    exact h.elim ha.2 hb.2
-
 def startsPlainChar (s : String) : Bool :=
   match s.toList with
   | c :: _ => c != '`' && c != '~' && c != '#' && !c.isWhitespace && !HardToVary.Header.isControlChar c
@@ -528,15 +490,6 @@ theorem plainBodyLine_of_noLineBreak_start {s : String} (hnl : NoLineBreak s)
         · rfl
         · rw [hc] at hctrl; cases hctrl
       simp [hwsF, hctrlF]
-
-theorem startsPlainChar_append_right {a b : String} (ha : startsPlainChar a = true) :
-    startsPlainChar (a ++ b) = true := by
-  unfold startsPlainChar at ha ⊢
-  cases h : a.toList with
-  | nil => simp [h] at ha
-  | cons c cs =>
-    rw [String.toList_append, h, List.cons_append]
-    simpa [h] using ha
 
 theorem parseSectionKind_formatSectionKind (k : SectionKind) :
     HardToVary.Sections.parseSectionKind? (formatSectionKind k) = some k := by
@@ -744,76 +697,15 @@ theorem formalProofTemplateSections_plain :
     ∀ p ∈ formalProofTemplateSections, PlainBodyLine p.2 := by
   intro p hp
   simp only [formalProofTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact plainBodyLine_of_noLineBreak_start (by decide) (by decide)
 
 theorem empiricalTemplateSections_plain :
     ∀ p ∈ empiricalTemplateSections, PlainBodyLine p.2 := by
   intro p hp
   simp only [empiricalTemplateSections, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (by decide) (by decide))
-      (startsPlainChar_append_right (by decide))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide)))))
-  · exact plainBodyLine_of_noLineBreak_start
-      (noLineBreak_append (noLineBreak_append (noLineBreak_append (by decide) (by decide)) (by decide)) (by decide))
-      (startsPlainChar_append_right (startsPlainChar_append_right (startsPlainChar_append_right (by decide))))
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact plainBodyLine_of_noLineBreak_start (by decide) (by decide)
 
 theorem empiricalTemplate_includes_localRigidity :
     SectionKind.localRigidity ∈ empiricalTemplateSections.map Prod.fst := by

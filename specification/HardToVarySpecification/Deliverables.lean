@@ -1,6 +1,5 @@
 module
 
-public import LeanIntent.Confirmation
 public import HardToVarySpecification.Explanations
 
 @[expose] public section

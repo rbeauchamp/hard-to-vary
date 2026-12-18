@@ -1,8 +1,6 @@
 module
 
 public import Std.Time
-public import HardToVary.Types
-public import HardToVary.Header
 public import HardToVary.Validate
 public import HardToVary.Project
 

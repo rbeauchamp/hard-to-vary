@@ -1,6 +1,5 @@
 module
 
-public import LeanIntent.Implementation
 public import HardToVarySpecification.Deliverables
 public import HardToVarySpecification.Refinement
 

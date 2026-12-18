@@ -1,7 +1,5 @@
 module
 
-public import HardToVary.Types
-public import HardToVary.Header
 public import HardToVary.Sections
 
 @[expose] public section

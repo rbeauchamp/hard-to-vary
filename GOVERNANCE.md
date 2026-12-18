@@ -22,7 +22,7 @@ No file path carries a human lock, and no prior GitHub issue is required before 
 
 ## Honest Attribution
 
-Never fabricate, backdate, or rewrite human owner confirmations or `by <owner>` / `as owner` quotes. Label peer-reviewed and agent-derived refinements honestly without mandatory confirmation stops (`lean-intent` `v0.7.0` opt-in mode keeps verbatim confirmations in [specification/confirmation.md](specification/confirmation.md) and rejects `OwnersLog` fail-closed).
+Never fabricate, backdate, or rewrite human owner confirmations or `by <owner>` / `as owner` quotes. Label peer-reviewed and agent-derived refinements honestly without mandatory confirmation stops (`lean-intent` opt-in confirmation mode keeps verbatim confirmations in [specification/confirmation.md](specification/confirmation.md) and rejects `OwnersLog` fail-closed; see [specification/README.md](specification/README.md)).
 
 ## Technical Invariants & Releases
 

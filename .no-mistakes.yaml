@@ -21,6 +21,9 @@
 #   7.562–7.638 GiB, `/usr/bin/time -l` max child RSS 2.675–2.678 GiB.
 # `8GiB` gives > 27% headroom above the cold physical peak (and exceeds summed RSS), with `15m`
 # verify/admit wall-clock limits and `20m` `build_outputs.timeout` for checkout/queue/store copy.
+# Re-checked on 2026-12-18 after upgrading to Lean v4.37.1, regula v0.20.1, lean-intent v0.9.0, and
+# no-comments v0.7.1: seeded `commands.verify` (including `no-comments v0.7.1` download) completed
+# in 26.54 s real with `/usr/bin/time -l` max child RSS 2.029 GiB and 0 swaps, well inside 8GiB/15m.
 #
 # `no_ci` stays unset because `.github/workflows/ci.yml` reports required pull-request checks.
 

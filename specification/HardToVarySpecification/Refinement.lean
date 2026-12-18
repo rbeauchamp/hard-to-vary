@@ -1,8 +1,6 @@
 module
 
 public import LeanIntent.Refinement
-public import HardToVary.Header
-public import HardToVary.Sections
 public import HardToVary.Validate
 public import HardToVarySpecification.Records
 
@@ -588,7 +586,7 @@ theorem parseHeader_meets : parseHeaderRecord.Meets HardToVary.Header.parseHeade
             exact .malformedLine hsl hnoFence hlineMem hnone
           | ok kvs =>
             simp only [hpairs] at herr
-            obtain ⟨hmapKvs, hfmKvs⟩ := header_parseBodyPairs_ok body kvs hpairs
+            obtain ⟨_, hfmKvs⟩ := header_parseBodyPairs_ok body kvs hpairs
             cases hallow : HardToVary.Header.checkAllowedKeys kvs with
             | error e =>
               simp only [hallow, Except.error.injEq] at herr
