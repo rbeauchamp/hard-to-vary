@@ -10,7 +10,7 @@ open HardToVary
 open HardToVary.Validate
 open HardToVary.History
 
-def toolVersion : String := "0.3.0"
+def toolVersion : String := "0.4.0"
 
 def formatStatus : Status → String
   | .verified => "VERIFIED"

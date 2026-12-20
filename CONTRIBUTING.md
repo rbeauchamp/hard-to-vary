@@ -60,6 +60,7 @@ To prevent prose duplication and drift across releases, each documentation file 
 | File | Authoritative Scope (SSOT) |
 | :--- | :--- |
 | [README.md](README.md) | Plain-English landing overview, 1-step Antigravity plugin install/update, default `/verify-explanation` usage, and outbound links |
+| [INTENT.md](INTENT.md) | Project intent, confirmed owner contract, formal vs. empirical routing rationale, TCB honesty commitment, and Radical Simplicity principles |
 | [SPEC.md](SPEC.md) | Normative protocol, four mathematical instruments, two-mode routing, closed report grammar, CLI reference, Lean verification stack, and Trusted Computing Base |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contributor and coding-agent guide, core invariants, local verification commands, operational collaborator PR/dependency workflow, and this ownership map |
 | [GOVERNANCE.md](GOVERNANCE.md) | Peer review and auto-merge policy, human-owner escalation boundaries, honest attribution, technical invariants, dependency pinning, and release rules |
