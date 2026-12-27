@@ -1,0 +1,177 @@
+allow_repo_commands: true
+commands:
+  verify: |
+    set -eu
+    sh -n scripts/hard-to-vary.sh
+    if command -v shellcheck >/dev/null 2>&1; then
+      shellcheck scripts/hard-to-vary.sh
+    fi
+    if command -v agy >/dev/null 2>&1; then
+      agy plugin validate --strict .
+    fi
+    test ! -e AGENTS.md
+    test -z "$(git ls-files '*.py')"
+    lake build --wfail
+    env -u REGULA_FULL lake lint
+    lake build --wfail HardToVaryCLI
+    lake build --wfail hard-to-vary
+    ./.lake/build/bin/hard-to-vary check --no-record examples/formal-proof/report.md
+    ./.lake/build/bin/hard-to-vary check --no-record examples/empirical/report.md
+    (
+      cd specification
+      lake build --wfail
+      env -u REGULA_FULL lake lint
+      lake build --wfail spec-check
+      lake exe spec-check
+    )
+    test -f no-comments.pin && test ! -L no-comments.pin
+    nc_ver=""
+    nc_darwin_sha=""
+    nc_linux_sha=""
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        VERSION=*)
+          [ -z "$nc_ver" ] || { echo "duplicate VERSION in no-comments.pin" >&2; exit 1; }
+          nc_ver="${line#VERSION=}" ;;
+        DARWIN_ARM64_SHA256=*)
+          [ -z "$nc_darwin_sha" ] || { echo "duplicate DARWIN_ARM64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_darwin_sha="${line#DARWIN_ARM64_SHA256=}" ;;
+        LINUX_X86_64_SHA256=*)
+          [ -z "$nc_linux_sha" ] || { echo "duplicate LINUX_X86_64_SHA256 in no-comments.pin" >&2; exit 1; }
+          nc_linux_sha="${line#LINUX_X86_64_SHA256=}" ;;
+        *)
+          echo "unexpected line in no-comments.pin: $line" >&2
+          exit 1 ;;
+      esac
+    done < no-comments.pin
+    printf '%s\n' "$nc_ver" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    printf '%s\n' "$nc_darwin_sha" | grep -Eq '^[0-9a-f]{64}$'
+    printf '%s\n' "$nc_linux_sha" | grep -Eq '^[0-9a-f]{64}$'
+    os="$(uname -s)"
+    arch="$(uname -m)"
+    if [ "$os" = "Linux" ] && [ "$arch" = "x86_64" ]; then
+      nc_asset="no-comments-linux-x86_64"
+      nc_sha="$nc_linux_sha"
+    elif [ "$os" = "Darwin" ] && [ "$arch" = "arm64" ]; then
+      nc_asset="no-comments-darwin-arm64"
+      nc_sha="$nc_darwin_sha"
+    else
+      echo "unsupported platform for no-comments: ${os}/${arch}" >&2
+      exit 1
+    fi
+    verify_sha256() {
+      [ -f "$2" ] && [ ! -L "$2" ] || return 1
+      if [ "$os" = "Linux" ]; then
+        printf '%s  %s\n' "$1" "$2" | sha256sum --check --strict >/dev/null 2>&1
+      else
+        printf '%s  %s\n' "$1" "$2" | shasum -a 256 -c - >/dev/null 2>&1
+      fi
+    }
+    nc_bin=".lake/bin/no-comments"
+    if [ -L .lake ] || { [ -e .lake ] && [ ! -d .lake ]; }; then
+      echo "refusing non-directory .lake" >&2
+      exit 1
+    fi
+    if [ -L .lake/bin ] || { [ -e .lake/bin ] && [ ! -d .lake/bin ]; }; then
+      echo "refusing non-directory .lake/bin" >&2
+      exit 1
+    fi
+    if [ -L "$nc_bin" ] || { [ -e "$nc_bin" ] && [ ! -f "$nc_bin" ]; }; then
+      echo "refusing non-regular $nc_bin" >&2
+      exit 1
+    fi
+    if ! verify_sha256 "$nc_sha" "$nc_bin"; then
+      nc_tmp="$(mktemp "${TMPDIR:-/tmp}/no-comments.XXXXXX")"
+      nc_stage=""
+      trap 'rm -f -- "$nc_tmp" ${nc_stage:+"$nc_stage"}' EXIT HUP INT TERM
+      curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 2 \
+        -o "$nc_tmp" \
+        "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_ver}/${nc_asset}"
+      verify_sha256 "$nc_sha" "$nc_tmp" || { echo "SHA-256 verification failed for ${nc_asset} (${nc_ver})" >&2; exit 1; }
+      mkdir -p .lake/bin
+      nc_stage=".lake/bin/.no-comments.tmp.$$"
+      cp "$nc_tmp" "$nc_stage"
+      chmod 0755 "$nc_stage"
+      mv -f "$nc_stage" "$nc_bin"
+      rm -f -- "$nc_tmp"
+      trap - EXIT HUP INT TERM
+    elif [ ! -x "$nc_bin" ]; then
+      chmod 0755 "$nc_bin"
+    fi
+    if git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null 2>&1; then
+      nc_base_ref="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+    elif git rev-parse --verify --quiet 'refs/heads/main^{commit}' >/dev/null 2>&1; then
+      nc_base_ref="$(git rev-parse --verify 'refs/heads/main^{commit}')"
+    else
+      nc_base_ref="$(git rev-parse --verify 'HEAD^{commit}')"
+    fi
+    "$nc_bin" check --base-ref "$nc_base_ref"
+    inv_out="$("$nc_bin" inventory)"
+    printf '%s\n' "$inv_out"
+    printf '%s\n' "$inv_out" | grep -Fq "0 comment(s), 0 line(s)"
+verify:
+  instructions: |
+    `hard-to-vary` has a running product to drive: the compiled Lean CLI `./.lake/build/bin/hard-to-vary`
+    (invoked directly or through the POSIX launcher `scripts/hard-to-vary.sh`) and its Antigravity plugin
+    bundle (`plugin.json`, `rules/AGENTS.md`, `skills/verify-explanation/SKILL.md`), whatever the generic
+    `no_surface: proceed` wording says. Setting `verify.no_surface: proceed` exists only so pure proof and
+    documentation changes complete without parking for manual approval.
+    The local gate (`commands.verify`) has already run shell syntax/ShellCheck on `scripts/hard-to-vary.sh`,
+    `agy plugin validate --strict .`, root/specification `lake build --wfail`, Regula `standard-logical`
+    `lake lint`, passing shipped-example audits (`examples/{formal-proof,empirical}/report.md` with
+    `--no-record`), `specification/` `lake exe spec-check`, and pinned SHA-256-verified `no-comments check`
+    and `0 comment(s), 0 line(s)` inventory. Those passing example checks never exercise refusal paths,
+    stdin/history I/O, JSON formatting, launcher resolution, or CLI flag errors.
+    Decide each claim by what the change alters:
+    1. Drive `./.lake/build/bin/hard-to-vary` (`check`, `audit`, `init`, `stats`, `--version`, `--help`,
+       stdin `-`, `--json`, `--no-record`, `--history <path>`, and any CLI flags) and/or
+       `scripts/hard-to-vary.sh` end to end in a fresh temporary directory under Git-ignored `build/`
+       (removing the temporary directory afterward and isolating `XDG_DATA_HOME`/`XDG_CACHE_HOME` so user
+       state is untouched) whenever a change touches `HardToVary/CLI.lean`, `HardToVary/History.lean`,
+       `HardToVary/Main.lean`, `scripts/hard-to-vary.sh`, `examples/**`, `plugin.json`, `skills/**`,
+       `rules/**`, or `specification/tools/**`, or alters runtime behavior not settled by a kernel theorem.
+       Drive both positive and fail-closed refusal cases for each runtime claim and report exact commands,
+       exit codes, and observed output.
+    2. Do not invent live test runs for pure proof or specification changes in
+       `specification/HardToVarySpecification/**` or `HardToVaryCore` theorems already settled by kernel
+       proofs, `lake build --wfail`, `lake lint`, and `lake exe spec-check`, or for plain non-executable
+       documentation changes (`README.md`, `SPEC.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `SECURITY.md`,
+       `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `specification/README.md`,
+       `specification/confirmation.md`, `specification/comparison-notes.md`); report such changes
+       `no-surface`.
+    3. If a runtime claim requires driving and cannot be driven cleanly, report it `open` with what was
+       tried and return `inconclusive`, never `no-surface`.
+  no_surface: proceed
+  no_surface_fast_path:
+    mode: exhaustive-deterministic
+    allow_paths:
+      - specification/HardToVarySpecification.lean
+      - specification/HardToVarySpecification/**/*.lean
+      - README.md
+      - SPEC.md
+      - CONTRIBUTING.md
+      - GOVERNANCE.md
+      - SECURITY.md
+      - SUPPORT.md
+      - CODE_OF_CONDUCT.md
+      - CHANGELOG.md
+      - specification/README.md
+      - specification/confirmation.md
+      - specification/comparison-notes.md
+    require_reason: true
+  tests_as_evidence:
+    policy: forbid
+    list_command: |
+      set -eu
+      find . -maxdepth 3 \( -name '*Test*.lean' -o -name 'test_*.py' -o -name '*_test.py' -o -name 'tests' \) \
+        -not -path './.git/*' -not -path './.lake/*' -not -path './specification/.lake/*'
+lint:
+  covered_by_verify: true
+pr:
+  template: .github/pull_request_template.md
+  appendix: minimal
+heavy_steps:
+  verify:
+    memory: 8GiB
+    limit: none; measured cold clean peak 6.169 GiB phys (7.484 GiB summed RSS, 2.680 GiB /usr/bin/time -l max child RSS, 98.91 s); seeded peak 1.724 GiB phys (2.155 GiB summed RSS, 42.08-43.17 s)
+    timeout: 15m
