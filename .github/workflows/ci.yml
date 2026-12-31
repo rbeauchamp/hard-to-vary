@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -40,14 +38,16 @@ jobs:
           fi
 
       - name: Verify shell launcher, plugin metadata, and zero-Python invariant
+        id: hygiene
         shell: bash
         run: |
           set -euo pipefail
+          printf 'start_epoch=%s\n' "$(date -u +%s)" >> "$GITHUB_OUTPUT"
           sh -n scripts/hard-to-vary.sh
           if [ "$(uname -s)" = "Linux" ] || command -v shellcheck >/dev/null 2>&1; then
             shellcheck scripts/hard-to-vary.sh
           fi
-          jq empty plugin.json .no-comments.json comment-ratchet.json
+          jq empty plugin.json .no-comments.json comment-ratchet.json .repo-standard.json
           test ! -e AGENTS.md
           test -f skills/verify-explanation/SKILL.md
           test -f rules/AGENTS.md
@@ -68,14 +68,17 @@ jobs:
           printf '%s\n' "$LEAN_BIN" >> "$GITHUB_PATH"
 
       - name: Build HardToVaryCore, run Regula lint, and build HardToVaryCLI
+        id: build-core
         timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
+          t0="$(date -u +%s)"
           lake build --wfail
           env -u REGULA_FULL lake lint
           lake build --wfail HardToVaryCLI
           lake build --wfail hard-to-vary
+          printf 'elapsed=%s\n' "$(( $(date -u +%s) - t0 ))" >> "$GITHUB_OUTPUT"
 
       - name: Validate shipped example reports with hard-to-vary
         shell: bash
@@ -86,17 +89,21 @@ jobs:
           "$BIN" check --no-record examples/empirical/report.md
 
       - name: Build and verify isolated specification sub-package
+        id: verify-spec
         timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
+          t0="$(date -u +%s)"
           cd specification
           lake build --wfail
           env -u REGULA_FULL lake lint
           lake build --wfail spec-check
           lake exe spec-check
+          printf 'elapsed=%s\n' "$(( $(date -u +%s) - t0 ))" >> "$GITHUB_OUTPUT"
 
       - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
+        id: no-comments
         shell: bash
         run: |
           set -euo pipefail
@@ -154,6 +161,38 @@ jobs:
           INV_OUT="$("$NC_BIN" inventory)"
           printf '%s\n' "$INV_OUT"
           grep -Fq "0 comment(s), 0 line(s)" <<< "$INV_OUT"
+
+      - name: Write verification timing summary
+        if: always()
+        shell: bash
+        env:
+          RUNNER_OS_LABEL: ${{ matrix.os }}
+          START_EPOCH: ${{ steps.hygiene.outputs.start_epoch }}
+          CORE_SECONDS: ${{ steps.build-core.outputs.elapsed }}
+          CORE_OUTCOME: ${{ steps.build-core.outcome }}
+          SPEC_SECONDS: ${{ steps.verify-spec.outputs.elapsed }}
+          SPEC_OUTCOME: ${{ steps.verify-spec.outcome }}
+          NO_COMMENTS_OUTCOME: ${{ steps.no-comments.outcome }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITHUB_STEP_SUMMARY:-}" ] || [ -L "$GITHUB_STEP_SUMMARY" ] || { [ -e "$GITHUB_STEP_SUMMARY" ] && [ ! -f "$GITHUB_STEP_SUMMARY" ]; }; then
+            exit 0
+          fi
+          TOTAL_SECONDS="n/a"
+          if [[ "${START_EPOCH:-}" =~ ^[0-9]+$ ]]; then
+            TOTAL_SECONDS="$(( $(date -u +%s) - START_EPOCH ))s"
+          fi
+          CORE_DISP="n/a"
+          if [[ "${CORE_SECONDS:-}" =~ ^[0-9]+$ ]]; then
+            CORE_DISP="${CORE_SECONDS}s"
+          fi
+          SPEC_DISP="n/a"
+          if [[ "${SPEC_SECONDS:-}" =~ ^[0-9]+$ ]]; then
+            SPEC_DISP="${SPEC_SECONDS}s"
+          fi
+          printf 'CI verify (%s): core=%s (%s), spec=%s (%s), no-comments=%s, total=%s\n' \
+            "$RUNNER_OS_LABEL" "$CORE_OUTCOME" "$CORE_DISP" "$SPEC_OUTCOME" "$SPEC_DISP" "$NO_COMMENTS_OUTCOME" "$TOTAL_SECONDS" \
+            >> "$GITHUB_STEP_SUMMARY"
 
   lint-workflows:
     name: lint-workflows
