@@ -5,14 +5,19 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-release-binaries:
     name: Build Release Binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +36,8 @@ jobs:
 
       - name: Verify tagged commit, SemVer parity, and main ancestry
         shell: bash
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           HEAD_SHA="$(git rev-parse HEAD)"
@@ -62,11 +69,11 @@ jobs:
             exit 1
           fi
           ARCH="$(uname -m)"
-          if [ "${{ matrix.target }}" = "darwin-arm64" ] && [ "$ARCH" != "arm64" ]; then
+          if [ "$RELEASE_TARGET" = "darwin-arm64" ] && [ "$ARCH" != "arm64" ]; then
             echo "Expected arm64 runner for darwin-arm64, got ${ARCH}" >&2
             exit 1
           fi
-          if [ "${{ matrix.target }}" = "linux-x86_64" ] && [ "$ARCH" != "x86_64" ]; then
+          if [ "$RELEASE_TARGET" = "linux-x86_64" ] && [ "$ARCH" != "x86_64" ]; then
             echo "Expected x86_64 runner for linux-x86_64, got ${ARCH}" >&2
             exit 1
           fi
@@ -77,7 +84,17 @@ jobs:
           fi
 
       - name: Install Lean from lean-toolchain with SHA-256 verification
-        uses: ./.github/actions/install-lean
+        id: install-lean
+        uses: ./.github/actions/install-lean # zizmor: ignore[self-repository] -- actionlint 1.7.12 does not yet support $/ self-repository syntax
+
+      - name: Add installed Lean toolchain to PATH
+        shell: bash
+        env:
+          LEAN_BIN: ${{ steps.install-lean.outputs.bin-dir }}
+        run: |
+          set -euo pipefail
+          test -d "$LEAN_BIN" && test -x "${LEAN_BIN}/lean" && test -x "${LEAN_BIN}/lake"
+          printf '%s\n' "$LEAN_BIN" >> "$GITHUB_PATH"
 
       - name: Build, lint, verify specification, and validate release artifacts
         timeout-minutes: 20
@@ -108,6 +125,8 @@ jobs:
 
       - name: Enforce zero Lean comments with SHA-256-verified lean-no-comments
         shell: bash
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           test -f no-comments.pin && test ! -L no-comments.pin
@@ -140,14 +159,14 @@ jobs:
           fi
           OS="$(uname -s)"
           ARCH="$(uname -m)"
-          if [ "${{ matrix.target }}" = "linux-x86_64" ] && [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+          if [ "$RELEASE_TARGET" = "linux-x86_64" ] && [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
             NC_ASSET="no-comments-linux-x86_64"
             NC_SHA="$NC_LINUX_SHA"
-          elif [ "${{ matrix.target }}" = "darwin-arm64" ] && [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+          elif [ "$RELEASE_TARGET" = "darwin-arm64" ] && [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
             NC_ASSET="no-comments-darwin-arm64"
             NC_SHA="$NC_DARWIN_SHA"
           else
-            echo "Unsupported or mismatched runner platform: target=${{ matrix.target }} host=${OS}/${ARCH}" >&2
+            echo "Unsupported or mismatched runner platform: target=${RELEASE_TARGET} host=${OS}/${ARCH}" >&2
             exit 1
           fi
           NC_BIN="${RUNNER_TEMP}/no-comments"
@@ -167,16 +186,18 @@ jobs:
 
       - name: Package release binary tarball and SHA-256 checksum
         shell: bash
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          ARCHIVE="hard-to-vary-${TAG}-${{ matrix.target }}.tar.gz"
-          STAGE="${RUNNER_TEMP}/stage-${{ matrix.target }}"
+          ARCHIVE="hard-to-vary-${TAG}-${RELEASE_TARGET}.tar.gz"
+          STAGE="${RUNNER_TEMP}/stage-${RELEASE_TARGET}"
           rm -rf "$STAGE" dist
           mkdir -p "$STAGE" dist
           cp .lake/build/bin/hard-to-vary "${STAGE}/hard-to-vary"
           chmod 0755 "${STAGE}/hard-to-vary"
-          if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+          if [ "$RELEASE_TARGET" = "linux-x86_64" ]; then
             COPYFILE_DISABLE=1 tar -C "$STAGE" -czf "dist/${ARCHIVE}" hard-to-vary
             ARCHIVE_ENTRIES="$(tar -tzf "dist/${ARCHIVE}")"
           else
@@ -193,7 +214,7 @@ jobs:
           fi
           (
             cd dist
-            if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
+            if [ "$RELEASE_TARGET" = "linux-x86_64" ]; then
               sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256"
             else
               shasum -a 256 "$ARCHIVE" > "${ARCHIVE}.sha256"
@@ -206,6 +227,7 @@ jobs:
         with:
           name: dist-${{ matrix.target }}
           path: dist/
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
