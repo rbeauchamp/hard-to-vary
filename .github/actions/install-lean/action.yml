@@ -1,31 +1,53 @@
 name: Install Lean with SHA-256 verification
-description: Install the Lean toolchain pinned in lean-toolchain with verified release archive checksums.
+description: Install the Lean toolchain pinned in lean-toolchain with verified release archive checksums and export its bin directory.
+outputs:
+  bin-dir:
+    description: Directory containing the verified lean and lake executables.
+    value: ${{ steps.install.outputs.bin-dir }}
 runs:
   using: composite
   steps:
     - name: Install Lean from lean-toolchain with SHA-256 verification
+      id: install
       shell: bash
       run: |
         set -euo pipefail
         V="4.37.1"
+        test -f lean-toolchain && test ! -L lean-toolchain
         TOOLCHAIN="$(tr -d '[:space:]' < lean-toolchain)"
-        [ "$TOOLCHAIN" = "leanprover/lean4:v$V" ] || { echo "unexpected lean-toolchain '$TOOLCHAIN'; expected 'leanprover/lean4:v$V' and matching checksums" >&2; exit 1; }
+        if [ "$TOOLCHAIN" != "leanprover/lean4:v$V" ]; then
+          echo "unexpected lean-toolchain '$TOOLCHAIN'; expected 'leanprover/lean4:v$V' and matching checksums" >&2
+          exit 1
+        fi
+        if [ -z "${RUNNER_TEMP:-}" ]; then
+          echo "RUNNER_TEMP must be set" >&2
+          exit 1
+        fi
         OS="$(uname -s)"
         ARCH="$(uname -m)"
         if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
           PKG="lean-$V-linux"
           SHA="989267d989e6fa830df3106dc5fccddc97abf63e3ad9e19e697f47df62e5094c"
-          SUM_CMD=(sha256sum --check)
+          SUM_CMD=(sha256sum --check --strict)
         elif [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
           PKG="lean-$V-darwin_aarch64"
           SHA="9a8b6e4ada5a92736a48dbb841fe7ce8a87a716adaa1b55cf84734e6c73f409d"
-          SUM_CMD=(shasum -a 256 -c)
+          SUM_CMD=(shasum -a 256 -c -)
         else
           echo "unsupported runner $OS/$ARCH" >&2
           exit 1
         fi
-        curl -sSfL -o "$RUNNER_TEMP/lean.zip" "https://github.com/leanprover/lean4/releases/download/v$V/$PKG.zip"
-        printf '%s  %s\n' "$SHA" "$RUNNER_TEMP/lean.zip" | "${SUM_CMD[@]}"
-        unzip -q "$RUNNER_TEMP/lean.zip" -d "$RUNNER_TEMP"
-        rm -f "$RUNNER_TEMP/lean.zip"
-        echo "$RUNNER_TEMP/$PKG/bin" >> "$GITHUB_PATH"
+        ARCHIVE="$RUNNER_TEMP/lean-$V.zip"
+        trap 'rm -f "$ARCHIVE"' EXIT
+        rm -f "$ARCHIVE"
+        curl --disable --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 \
+          --retry 3 --retry-delay 2 -sSfL \
+          -o "$ARCHIVE" \
+          "https://github.com/leanprover/lean4/releases/download/v$V/$PKG.zip"
+        printf '%s  %s\n' "$SHA" "$ARCHIVE" | "${SUM_CMD[@]}"
+        unzip -q -o "$ARCHIVE" -d "$RUNNER_TEMP"
+        rm -f "$ARCHIVE"
+        BIN_DIR="$RUNNER_TEMP/$PKG/bin"
+        "$BIN_DIR/lean" --version
+        "$BIN_DIR/lake" --version
+        printf 'bin-dir=%s\n' "$BIN_DIR" >> "$GITHUB_OUTPUT"
